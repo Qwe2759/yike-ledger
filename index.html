@@ -9,6 +9,7 @@
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@zip.js/zip.js@2.7.52/dist/zip.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <style>
     :root {
       --bg-paper: #faf6f0;
@@ -225,7 +226,7 @@
               <i data-lucide="file-up" class="w-4 h-4"></i>
             </div>
             <div class="text-xs font-semibold text-[#4a3b35]">导入账单</div>
-            <div class="text-[10px] text-[#8c7b73] mt-0.5">XLSX/ZIP/CSV</div>
+            <div class="text-[10px] text-[#8c7b73] mt-0.5">XLSX/CSV/PDF/ZIP</div>
           </button>
 
           <button id="quickRulesBtn" type="button" class="soft-card rounded-2xl p-3 text-left hover:border-[#7d966c] transition active:scale-[0.98]">
@@ -274,19 +275,19 @@
         <div class="soft-card rounded-3xl p-4 space-y-3">
           <div class="flex items-start justify-between gap-2">
             <div>
-              <h2 class="text-sm font-semibold text-[#4a3b35]">微信 / 支付宝账单一站式导入</h2>
-              <p class="text-[11px] text-[#8c7b73] mt-0.5">支持微信 .xlsx、支付宝 .csv 或带密码的 .zip，自动采用支付宝原分类、完整匹配商品词库，全程本地解析。</p>
+              <h2 class="text-sm font-semibold text-[#4a3b35]">微信 / 支付宝 / 银行流水一站式导入</h2>
+              <p class="text-[11px] text-[#8c7b73] mt-0.5">支持微信 .xlsx、支付宝 .csv、银行流水 .pdf 及加密 .zip，自动脱敏户名卡号、拦截跨渠道重复与左手倒右手。</p>
             </div>
             <span class="shrink-0 px-2 py-1 rounded-xl bg-[#e7efe0] text-[#5d774c] text-[10px] font-medium">零云端上传</span>
           </div>
 
           <label for="billFileInput" id="billDropZone" class="block border-2 border-dashed border-[#dfd2c3] hover:border-[#d38d89] bg-[#faf6f0]/70 rounded-2xl p-5 text-center cursor-pointer transition">
-            <input id="billFileInput" type="file" accept=".xlsx,.xls,.csv,.zip,.txt" class="hidden" />
+            <input id="billFileInput" type="file" accept=".xlsx,.xls,.csv,.zip,.pdf,.txt" class="hidden" />
             <div class="w-11 h-11 rounded-2xl bg-[#f6e2e0] text-[#b36763] flex items-center justify-center mx-auto mb-2">
               <i data-lucide="folder-archive" class="w-5 h-5"></i>
             </div>
-            <div class="text-xs font-semibold text-[#4a3b35]">点击选择 .xlsx / .csv 或 .zip 加密包</div>
-            <div class="text-[11px] text-[#8c7b73] mt-1">自动采用支付宝「交易分类」· 自动剔除内部流转与退款冲抵</div>
+            <div class="text-xs font-semibold text-[#4a3b35]">点击选择 .xlsx / .csv / .pdf 或 .zip 加密包</div>
+            <div class="text-[11px] text-[#8c7b73] mt-1">自动提取并脱敏姓名/户名/卡号 · 自动去重银行与支付宝/微信重叠流水</div>
           </label>
 
           <div class="grid grid-cols-2 gap-2">
@@ -379,10 +380,14 @@
                 <input id="aiModelInput" type="text" placeholder="如：deepseek-chat" class="w-full px-2.5 py-1.5 text-xs rounded-xl bg-white border border-[#ede4d8] focus:outline-none focus:border-[#d38d89]" />
               </div>
             </div>
+            <div>
+              <label for="privacyKeywordsInput" class="block text-[10px] text-[#7a6860] mb-0.5">个人隐私脱敏词（姓名 / 支付宝账号 / 户名，逗号分隔，导入时也会自动提取）</label>
+              <input id="privacyKeywordsInput" type="text" placeholder="如：张三, 138****1234, abc@qq.com（发给 AI 前自动抹除）" class="w-full px-3 py-1.5 text-xs rounded-xl bg-white border border-[#ede4d8] focus:outline-none focus:border-[#d38d89]" />
+            </div>
             <div class="flex items-center justify-between pt-1">
               <label class="inline-flex items-center gap-1.5 text-[11px] text-[#5c4d46] cursor-pointer">
                 <input id="aiDesensitizeToggle" type="checkbox" checked class="accent-[#5d774c]" />
-                <span>发送前自动脱敏（抹除单号/时间）</span>
+                <span>发送前深度脱敏（姓名/账号/卡号/单号）</span>
               </label>
               <button id="saveAiConfigBtn" type="button" class="px-3 py-1 rounded-xl bg-[#4a3b35] text-white text-[11px] font-medium hover:bg-[#3a2d28] transition">保存配置</button>
             </div>
@@ -444,6 +449,9 @@
             </div>
           </div>
 
+          <button id="runCrossDedupeBtn" type="button" class="w-full py-2 px-3 rounded-2xl bg-[#fbf0d9] hover:bg-[#f4e3bd] text-[#7c5c22] text-xs font-medium flex items-center justify-center gap-1.5 transition">
+            <i data-lucide="git-merge" class="w-3.5 h-3.5"></i>一键排查银行/支付宝/微信跨渠道重复 & 左手倒右手
+          </button>
           <div class="pt-1">
             <button id="toggleFilteredListBtn" type="button" class="w-full flex items-center justify-between text-xs text-[#6d5852] py-1.5 px-2 rounded-xl hover:bg-[#faf6f0] transition">
               <span>查看被自动拦截的无效流水（支持手动恢复）</span>
@@ -667,6 +675,7 @@
           <select id="txPlatformInput" class="w-full mt-1 px-3 py-2 text-xs rounded-xl bg-[#faf6f0] border border-[#ede4d8] focus:outline-none">
             <option value="微信">微信支付</option>
             <option value="支付宝">支付宝</option>
+            <option value="银行卡">银行卡</option>
             <option value="手动">其他/手动</option>
           </select>
         </div>
@@ -724,8 +733,8 @@
           <i data-lucide="key-round" class="w-4 h-4"></i>
         </div>
         <div>
-          <h3 class="text-sm font-semibold">输入账单压缩包解压密码</h3>
-          <p id="zipFileNameLabel" class="text-[10px] text-[#8c7b73]">微信/支付宝发到手机的 6 位解压密码</p>
+          <h3 id="pwdModalTitle" class="text-sm font-semibold">输入账单文件密码</h3>
+          <p id="zipFileNameLabel" class="text-[10px] text-[#8c7b73]">微信/支付宝 6 位解压密码或银行 PDF 密码</p>
         </div>
       </div>
       <input id="zipPwdInput" type="text" placeholder="请输入 6 位解压密码" class="w-full px-3.5 py-2.5 text-sm tracking-widest text-center rounded-2xl bg-[#faf6f0] border border-[#ede4d8] focus:outline-none focus:border-[#d38d89]" />
@@ -806,9 +815,14 @@
     ];
 
     const INVALID_FLOW_KEYWORDS = [
-      '信用卡还款', '花呗还款', '白条还款', '余额宝', '零钱通', '理财通',
-      '基金申购', '基金赎回', '定期存款', '内部转账', '提现', '零钱提现',
-      '银行卡转入', '充值零钱', '朝朝宝', '余利宝'
+      '信用卡还款', '花呗还款', '借呗还款', '白条还款', '余额宝', '零钱通', '理财通',
+      '基金申购', '基金赎回', '定期存款', '内部转账', '同名划转', '本人转账', '提现', '零钱提现',
+      '银行卡转入', '充值零钱', '朝朝宝', '余利宝', '理财产品', '活期转定期', '定期转活期', '银联代付-提现'
+    ];
+
+    // Bank-side third-party payment passthroughs (already recorded in detail inside WeChat/Alipay bills!)
+    const BANK_PASSTHROUGH_KEYWORDS = [
+      '支付宝', '财付通', '微信支付', '网联', '银联快捷', '快捷支付', '美团支付', '抖音支付', '京东支付'
     ];
 
     // Direct mapping from Alipay's built-in "交易分类" column to user's 7 categories
@@ -894,6 +908,7 @@
         rules: JSON.parse(JSON.stringify(DEFAULT_PRESET_RULES)),
         savingsGoals: [],
         transactions: [],
+        privacyKeywords: [],
         aiConfig: {
           baseUrl: '',
           apiKey: '',
@@ -1008,12 +1023,45 @@
       return { category: '待确认', source: '', matchedRule: null };
     }
 
-    function detectInvalidFlow(merchantText, rawTypeText) {
+    function extractPrivacyFromHeaderLines(lines) {
+      const found = new Set(appState.privacyKeywords || []);
+      const joined = lines.slice(0, 35).join('\n');
+      const patterns = [
+        /(?:姓名|户名|客户名称|账户名称)[：:\s]+([^\s,，;；\n]{2,12})/g,
+        /(?:支付宝账户|账号|卡号|账户)[：:\s]+([^\s,，;；\n]{4,32})/g
+      ];
+      for (const re of patterns) {
+        let m;
+        while ((m = re.exec(joined)) !== null) {
+          const val = (m[1] || '').replace(/[\[\]()（）"]/g, '').trim();
+          if (val && val.length >= 2 && !['人民币', '中国', '明细', '账单'].includes(val)) {
+            found.add(val);
+          }
+        }
+      }
+      appState.privacyKeywords = Array.from(found);
+    }
+
+    function detectInvalidFlow(merchantText, rawTypeText, platform = '') {
       const combined = `${merchantText || ''} ${rawTypeText || ''}`;
+      // 1. Check bank-side passthrough to WeChat/Alipay (avoid double counting!)
+      if (platform === '银行卡') {
+        for (const pk of BANK_PASSTHROUGH_KEYWORDS) {
+          if (combined.includes(pk)) {
+            return `银行代扣-${pk}（防与微信/支付宝重复）`;
+          }
+        }
+      }
+      // 2. Check self-transfer (左手倒右手: counterpart contains user's own name/account)
+      const selfWords = (appState.privacyKeywords || []).filter(w => w.length >= 2);
+      if (selfWords.some(w => (merchantText || '').includes(w)) && /(转账|汇款|划转|入账|提现|存入|跨行|网银|手机银行)/.test(combined)) {
+        return '本人同名互转（左手倒右手）';
+      }
+      // 3. Standard invalid flow keywords
       for (const kw of INVALID_FLOW_KEYWORDS) {
         if (combined.includes(kw)) {
           if (kw.includes('还款')) return '信用卡/信贷还款（非真实消费）';
-          if (kw.includes('提现') || kw.includes('转入') || kw.includes('充值')) return '账户间内部资金划转';
+          if (kw.includes('提现') || kw.includes('转入') || kw.includes('充值') || kw.includes('互转') || kw.includes('同名') || kw.includes('本人')) return '左手倒右手/内部资金划转';
           return '理财/资金内部划转';
         }
       }
@@ -1021,6 +1069,116 @@
         return '平台标记为不计收支';
       }
       return null;
+    }
+
+    // Deep privacy scrubber: strips user names, Alipay accounts, emails, phones, masked/unmasked bank card numbers, IDs, order IDs
+    function desensitizeMerchant(merchant) {
+      let s = String(merchant || '');
+      // 1. Strip user-configured & auto-extracted personal privacy words (names, Alipay accounts, bank holder names)
+      const privList = (appState.privacyKeywords || []).filter(w => w && w.trim().length >= 2);
+      for (const kw of privList) {
+        const escaped = kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        s = s.replace(new RegExp(escaped, 'gi'), '[个人信息]');
+      }
+      // 2. Emails
+      s = s.replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, '[邮箱已脱敏]');
+      // 3. Masked or full phone numbers (e.g. 138****5678 or 13812345678)
+      s = s.replace(/1[3-9]\d\*{2,6}\d{2,4}/g, '[手机已脱敏]');
+      s = s.replace(/(?<!\d)1[3-9]\d{9}(?!\d)/g, '[手机已脱敏]');
+      // 4. Masked or full bank card / account numbers (e.g. 6222****1234, ****5678, 尾号1234, 12-22 digits)
+      s = s.replace(/\d{2,6}\*{3,12}\d{2,6}/g, '[卡号已脱敏]');
+      s = s.replace(/\*{4,}\d{3,6}/g, '[卡号已脱敏]');
+      s = s.replace(/(?:尾号|卡号|账号)[：:\s]*[\d*]{3,22}/g, '[卡号已脱敏]');
+      s = s.replace(/(?<!\d)\d{12,22}(?!\d)/g, '[账号已脱敏]');
+      // 5. Order numbers & remaining long digit sequences
+      s = s.replace(/(?:订单号|商户单号|流水号|交易号)[：:\s]*\S+/g, '');
+      s = s.replace(/\d{6,}/g, '***');
+      return s.replace(/\s{2,}/g, ' ').trim();
+    }
+
+    // Deduplicate newly imported rows against existing ledger (exact duplicates + cross-channel Bank vs Alipay/WeChat)
+    function dateDiffDays(d1, d2) {
+      if (!d1 || !d2) return 999;
+      return Math.abs((new Date(d1) - new Date(d2)) / 86400000);
+    }
+
+    function markDuplicateAgainstExisting(tx, existingList) {
+      if (tx.status !== 'active') return false;
+      // 1. Exact duplicate (re-uploading same file)
+      const exact = existingList.find(ex =>
+        ex.date === tx.date &&
+        ex.time === tx.time &&
+        Math.abs(ex.amount - tx.amount) < 0.01 &&
+        ex.platform === tx.platform &&
+        ex.merchant === tx.merchant
+      );
+      if (exact) {
+        tx.status = 'filtered';
+        tx.category = '无效流水';
+        tx.filterReason = '重复导入（与已有记录完全相同）';
+        return true;
+      }
+      // 2. Cross-channel duplicate (Bank vs WeChat/Alipay on same day ±1 day & identical amount)
+      if (tx.type === 'expense') {
+        const cross = existingList.find(ex =>
+          ex.status === 'active' &&
+          ex.type === 'expense' &&
+          ex.platform !== tx.platform &&
+          (ex.platform === '银行卡' || tx.platform === '银行卡') &&
+          dateDiffDays(ex.date, tx.date) <= 1 &&
+          Math.abs(ex.amount - tx.amount) < 0.02
+        );
+        if (cross) {
+          // Always keep the WeChat/Alipay record (richer merchant info), filter the Bank card record!
+          if (tx.platform === '银行卡') {
+            tx.status = 'filtered';
+            tx.category = '无效流水';
+            tx.filterReason = `跨渠道重复（与${cross.platform}同额消费重叠）`;
+            return true;
+          } else if (cross.platform === '银行卡') {
+            cross.status = 'filtered';
+            cross.category = '无效流水';
+            cross.filterReason = `跨渠道重复（已保留更详细的${tx.platform}账单）`;
+          }
+        }
+      }
+      return false;
+    }
+
+    function runRetroactiveCrossDedupe() {
+      let count = 0;
+      const actives = appState.transactions.filter(t => t.status === 'active');
+      for (let i = 0; i < actives.length; i++) {
+        const a = actives[i];
+        if (a.status !== 'active') continue;
+        // Re-check invalid flow (e.g. self-transfer or bank passthrough)
+        const inv = detectInvalidFlow(a.merchant, a.rawAlipayCat || '', a.platform);
+        if (inv) {
+          a.status = 'filtered';
+          a.category = '无效流水';
+          a.filterReason = inv;
+          count++;
+          continue;
+        }
+        // Check cross-channel Bank vs Alipay/WeChat duplicate
+        if (a.platform === '银行卡' && a.type === 'expense') {
+          const match = actives.find(b =>
+            b.id !== a.id &&
+            b.status === 'active' &&
+            b.type === 'expense' &&
+            (b.platform === '微信' || b.platform === '支付宝') &&
+            dateDiffDays(a.date, b.date) <= 1 &&
+            Math.abs(a.amount - b.amount) < 0.02
+          );
+          if (match) {
+            a.status = 'filtered';
+            a.category = '无效流水';
+            a.filterReason = `跨渠道重复（与${match.platform}同额消费重叠）`;
+            count++;
+          }
+        }
+      }
+      return count;
     }
 
     function parseCsvLine(line) {
@@ -1063,6 +1221,113 @@
       return rawRows.map(r => (Array.isArray(r) ? r.map(c => String(c ?? '').trim()) : []));
     }
 
+    async function parseBankPdfToTransactions(uint8, password) {
+      if (!window.pdfjsLib) throw new Error('PDF 解析组件尚未加载，请稍后重试');
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      const loadingTask = pdfjsLib.getDocument({ data: uint8, password: password || undefined });
+      const pdf = await loadingTask.promise;
+      const allLines = [];
+      for (let p = 1; p <= pdf.numPages; p++) {
+        const page = await pdf.getPage(p);
+        const tc = await page.getTextContent();
+        const byY = [];
+        for (const item of tc.items) {
+          const str = String(item.str || '').trim();
+          if (!str) continue;
+          const x = item.transform[4];
+          const y = item.transform[5];
+          let row = byY.find(r => Math.abs(r.y - y) < 4);
+          if (!row) { row = { y, cells: [] }; byY.push(row); }
+          row.cells.push({ x, str });
+        }
+        byY.sort((a, b) => b.y - a.y);
+        for (const r of byY) {
+          r.cells.sort((a, b) => a.x - b.x);
+          allLines.push(r.cells.map(c => c.str).join(' '));
+        }
+      }
+      if (allLines.length === 0) {
+        return { error: '该 PDF 可能是纯图片扫描件（无可选中文字），建议从银行 App 导出 Excel/CSV 或复制明细文字导入。' };
+      }
+      extractPrivacyFromHeaderLines(allLines);
+
+      const imported = [];
+      let addedExpenseCount = 0;
+      let filteredCount = 0;
+
+      for (let i = 0; i < allLines.length; i++) {
+        const line = allLines[i];
+        // Match bank dates: 2026-11-27, 2026/11/27, or 20261127
+        const dm = line.match(/(20\d{2})[-/.]?(\d{2})[-/.]?(\d{2})/);
+        if (!dm) continue;
+        const mm = Number(dm[2]), dd = Number(dm[3]);
+        if (mm < 1 || mm > 12 || dd < 1 || dd > 31) continue;
+        const datePart = `${dm[1]}-${dm[2]}-${dm[3]}`;
+
+        // Find signed or decimal amounts (exclude balance if multiple numbers exist: bank rows usually have [amount, balance])
+        const rest = line.slice(dm.index + dm[0].length).trim();
+        const amtTokens = [...rest.matchAll(/([+-]?\d{1,3}(?:,\d{3})*\.\d{2}|[+-]?\d+\.\d{2})/g)];
+        if (amtTokens.length === 0) continue;
+
+        const rawAmtStr = amtTokens[0][1].replace(/,/g, '');
+        const signedVal = parseFloat(rawAmtStr);
+        const amount = Math.abs(signedVal);
+        if (!amount || isNaN(amount)) continue;
+
+        const isIncome = rawAmtStr.startsWith('+') || /(转入|工资|代发|利息|退款|收入|贷方)/.test(rest);
+        const rawSummary = rest
+          .replace(/([+-]?\d{1,3}(?:,\d{3})*\.\d{2}|[+-]?\d+\.\d{2})/g, ' ')
+          .replace(/\b(CNY|RMB|人民币)\b/gi, ' ')
+          .replace(/\s+/g, ' ')
+          .trim() || '银行卡交易';
+
+        // Immediately scrub personal names & masked/unmasked card numbers on bank rows!
+        const scrubbedSummary = desensitizeMerchant(rawSummary);
+        const invalidReason = detectInvalidFlow(rawSummary, '', '银行卡');
+
+        if (invalidReason) {
+          imported.push({
+            id: 'pdf_f_' + Date.now() + '_' + i,
+            date: datePart, time: '12:00', type: isIncome ? 'income' : 'expense',
+            amount, originalAmount: amount, refundOffset: 0,
+            merchant: scrubbedSummary, category: '无效流水',
+            platform: '银行卡', status: 'filtered', filterReason: invalidReason
+          });
+          filteredCount++;
+        } else if (isIncome) {
+          imported.push({
+            id: 'pdf_i_' + Date.now() + '_' + i,
+            date: datePart, time: '12:00', type: 'income',
+            amount, originalAmount: amount, refundOffset: 0,
+            merchant: scrubbedSummary, category: '收入',
+            catSource: '银行流水', platform: '银行卡', status: 'active'
+          });
+        } else {
+          const m = matchCategorySmart(scrubbedSummary);
+          imported.push({
+            id: 'pdf_e_' + Date.now() + '_' + i,
+            date: datePart, time: '12:00', type: 'expense',
+            amount, originalAmount: amount, refundOffset: 0,
+            merchant: scrubbedSummary, category: m.category,
+            catSource: m.source || '银行流水', platform: '银行卡', status: 'active'
+          });
+          addedExpenseCount++;
+        }
+      }
+
+      if (imported.length === 0) {
+        return { error: '已读取 PDF 文字，但未识别到标准日期+金额流水行。不同银行排版差异较大，可优先导出 Excel/CSV。' };
+      }
+      return {
+        allImported: imported,
+        addedExpenseCount,
+        filteredCount,
+        offsetCount: 0,
+        offsetTotal: 0,
+        pendingCount: imported.filter(x => x.status === 'active' && x.category === '待确认').length
+      };
+    }
+
     function normalizeBillDateTime(raw) {
       const s = String(raw || '').trim();
       const m = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[ T](\d{1,2}:\d{2}))?/);
@@ -1074,7 +1339,9 @@
     }
 
     function parseAndCleanBillRows(rows, fallbackPlatform = '微信') {
-      const previewText = rows.slice(0, 35).map(r => r.join(' ')).join('\n');
+      const headerLines = rows.slice(0, 35).map(r => r.join(' '));
+      extractPrivacyFromHeaderLines(headerLines);
+      const previewText = headerLines.join('\n');
       let platform = fallbackPlatform;
       if (previewText.includes('支付宝') || previewText.includes('交易分类')) platform = '支付宝';
       else if (previewText.includes('微信支付')) platform = '微信';
@@ -1137,7 +1404,7 @@
           continue;
         }
 
-        const invalidReason = detectInvalidFlow(displayMerchant, `${rawTypeStr} ${inOut}`);
+        const invalidReason = detectInvalidFlow(displayMerchant, `${rawTypeStr} ${inOut}`, platform);
         if (invalidReason) {
           parsedFiltered.push({
             id: 'imp_f_' + Date.now() + '_' + i,
@@ -1233,7 +1500,8 @@
     let addTxSelectedCat = '餐饮美食';
     let recatTxId = null;
     let recatSelectedCat = '餐饮美食';
-    let pendingZipFile = null;
+    let pendingEncryptedFile = null;
+    let pendingEncryptedType = 'zip';
     let doughnutChart = null;
     let trendChart = null;
 
@@ -1321,13 +1589,7 @@
       };
     }
 
-    function desensitizeMerchant(merchant) {
-      return String(merchant || '')
-        .replace(/\d{6,}/g, '***')
-        .replace(/订单号[:：\s]*\S+/g, '')
-        .replace(/商户单号[:：\s]*\S+/g, '')
-        .trim();
-    }
+
 
     // =========================================================================
     // 6. RENDERING FUNCTIONS
@@ -1539,6 +1801,7 @@
       document.getElementById('aiApiKeyInput').value = cfg.apiKey || '';
       document.getElementById('aiModelInput').value = cfg.model || 'deepseek-chat';
       document.getElementById('aiDesensitizeToggle').checked = cfg.desensitize !== false;
+      document.getElementById('privacyKeywordsInput').value = (appState.privacyKeywords || []).join(', ');
       const badge = document.getElementById('aiConfigStatusBadge');
       if (cfg.baseUrl && cfg.apiKey) {
         badge.textContent = `已配置 · ${cfg.model || 'AI'}`;
@@ -2214,11 +2477,33 @@
       if (!file) return;
       const lower = file.name.toLowerCase();
       if (lower.endsWith('.zip')) {
-        pendingZipFile = file;
+        pendingEncryptedFile = file;
+        pendingEncryptedType = 'zip';
+        document.getElementById('pwdModalTitle').textContent = '输入账单压缩包解压密码';
         document.getElementById('zipFileNameLabel').textContent = `文件：${file.name}`;
         document.getElementById('zipPwdInput').value = '';
         document.getElementById('zipPwdError').classList.add('hidden');
         document.getElementById('zipPwdModal').classList.remove('hidden');
+        return;
+      }
+      if (lower.endsWith('.pdf')) {
+        try {
+          const buf = await file.arrayBuffer();
+          const res = await parseBankPdfToTransactions(new Uint8Array(buf));
+          await finishImportedBundle(res);
+        } catch (err) {
+          if (err && (err.name === 'PasswordException' || String(err.message || '').toLowerCase().includes('password'))) {
+            pendingEncryptedFile = file;
+            pendingEncryptedType = 'pdf';
+            document.getElementById('pwdModalTitle').textContent = '输入银行流水 PDF 打开密码';
+            document.getElementById('zipFileNameLabel').textContent = `文件：${file.name}`;
+            document.getElementById('zipPwdInput').value = '';
+            document.getElementById('zipPwdError').classList.add('hidden');
+            document.getElementById('zipPwdModal').classList.remove('hidden');
+          } else {
+            showToast(err?.message || 'PDF 解析失败，请确认是否为文字版银行流水 PDF');
+          }
+        }
         return;
       }
       if (lower.endsWith('.xlsx') || lower.endsWith('.xls')) {
@@ -2273,16 +2558,26 @@
       }
     }
 
-    async function finishRowsImport(rows, platformHint) {
-      const result = parseAndCleanBillRows(rows, platformHint);
+    async function finishImportedBundle(result) {
       if (result.error) { showToast(result.error); return; }
-      if (result.allImported.length === 0) { showToast('未解析到有效流水，请检查账单文件内容'); return; }
+      if (!result.allImported || result.allImported.length === 0) { showToast('未解析到有效流水，请检查账单文件内容'); return; }
+      let deduped = 0;
+      for (const tx of result.allImported) {
+        if (markDuplicateAgainstExisting(tx, appState.transactions)) deduped++;
+      }
       appState.transactions.unshift(...result.allImported);
       const latestDate = result.allImported[0].date;
       if (latestDate && /^\d{4}-\d{2}/.test(latestDate)) appState.currentMonth = latestDate.slice(0, 7);
       await saveState();
-      showToast(`导入完成：有效 ${result.addedExpenseCount} 笔 · 剔除 ${result.filteredCount} 笔 · 退款冲抵 ${result.offsetCount} 笔 · 待确认 ${result.pendingCount} 笔`);
+      const activeAdded = result.allImported.filter(x => x.status === 'active' && x.type === 'expense').length;
+      const totalFiltered = result.allImported.filter(x => x.status === 'filtered').length;
+      showToast(`导入完成：有效支出 ${activeAdded} 笔 · 拦截无效/重复 ${totalFiltered} 笔${deduped > 0 ? `（含去重 ${deduped} 笔）` : ''}`);
       renderAll();
+    }
+
+    async function finishRowsImport(rows, platformHint) {
+      const result = parseAndCleanBillRows(rows, platformHint);
+      await finishImportedBundle(result);
     }
 
     function runDemoMixedImport() {
@@ -2509,8 +2804,10 @@
           model: document.getElementById('aiModelInput').value.trim() || 'deepseek-chat',
           desensitize: document.getElementById('aiDesensitizeToggle').checked
         };
+        const rawPriv = document.getElementById('privacyKeywordsInput').value || '';
+        appState.privacyKeywords = rawPriv.split(/[,，、\n]/).map(w => w.trim()).filter(Boolean);
         await saveState();
-        showToast('AI 接口配置已保存在本机浏览器 ✨');
+        showToast('AI 与个人隐私脱敏配置已保存在本机 ✨');
         renderImportView();
       });
       document.getElementById('aiBatchClassifyBtn').addEventListener('click', runAiBatchClassify);
@@ -2552,11 +2849,38 @@
         renderAll();
       });
 
-      // ZIP Modal
-      document.getElementById('cancelZipPwdBtn').addEventListener('click', () => { document.getElementById('zipPwdModal').classList.add('hidden'); pendingZipFile = null; });
-      document.getElementById('submitZipPwdBtn').addEventListener('click', () => {
+      // Cross-channel Dedupe Button
+      document.getElementById('runCrossDedupeBtn').addEventListener('click', async () => {
+        const n = runRetroactiveCrossDedupe();
+        await saveState();
+        showToast(n > 0 ? `已排查并拦截 ${n} 笔跨渠道重复/左手倒右手流水 ✨` : '暂未发现新的跨渠道重复或内部互转流水');
+        renderAll();
+      });
+
+      // ZIP & PDF Password Modal
+      document.getElementById('cancelZipPwdBtn').addEventListener('click', () => {
+        document.getElementById('zipPwdModal').classList.add('hidden');
+        pendingEncryptedFile = null;
+      });
+      document.getElementById('submitZipPwdBtn').addEventListener('click', async () => {
         const pwd = document.getElementById('zipPwdInput').value.trim();
-        if (pendingZipFile) extractZipAndImport(pendingZipFile, pwd);
+        if (!pendingEncryptedFile) return;
+        if (pendingEncryptedType === 'pdf') {
+          const errEl = document.getElementById('zipPwdError');
+          errEl.classList.add('hidden');
+          try {
+            const buf = await pendingEncryptedFile.arrayBuffer();
+            const res = await parseBankPdfToTransactions(new Uint8Array(buf), pwd);
+            document.getElementById('zipPwdModal').classList.add('hidden');
+            pendingEncryptedFile = null;
+            await finishImportedBundle(res);
+          } catch (_) {
+            errEl.textContent = 'PDF 密码不正确，请检查后重试';
+            errEl.classList.remove('hidden');
+          }
+        } else {
+          extractZipAndImport(pendingEncryptedFile, pwd);
+        }
       });
 
       document.getElementById('toggleFilteredListBtn').addEventListener('click', () => {
