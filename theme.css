@@ -1,7 +1,7 @@
 /* ============================================================================
-   yike-ledger / Money-more · theme.css
+   yike-ledger · theme.css (v5)
    韩系黑白灰细线条 ins 风（微粉点缀 · 星星/圆点/格子/波浪花边）
-   以后想换肤、调圆角、改夜间模式、换底纹，只需修改这一个文件！
+   可在「设置 → 美化主题管理」中直接导入、切换和保存多个美化版本！
    ============================================================================ */
 
 :root {
@@ -9,8 +9,8 @@
   --bg-paper: #ffffff;
   --grid-rgba: rgba(24, 24, 27, 0.055);
   --dot-rgba: rgba(24, 24, 27, 0.10);
-  --card-alpha: 0.82;
-  --hero-alpha: 0.88;
+  --card-alpha: 0.84;
+  --hero-alpha: 0.90;
   --card-bg-rgb: 255, 255, 255;
   --surface-subtle: #f4f4f6;
   --surface-hover: #ececf0;
@@ -20,7 +20,6 @@
   --ink-faint: #a1a1aa;
   --border-hairline: rgba(24, 24, 27, 0.09);
   --border-dashed: rgba(24, 24, 27, 0.22);
-  /* Low-saturation dusty rose accent */
   --pink-soft: #f6edf1;
   --pink-mid: #e6d1da;
   --pink-accent: #d4a3b5;
@@ -28,10 +27,8 @@
   --btn-primary-bg: #18181b;
   --btn-primary-text: #ffffff;
   --radius-card: 22px;
-  --radius-pill: 999px;
 }
 
-/* Optional Monochrome Starry Night Mode */
 [data-theme="dark"] {
   --bg-outer: #0d0d10;
   --bg-paper: #16161a;
@@ -73,7 +70,6 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Default Gray-and-White Gingham Plaid */
 .ins-paper,
 .bg-fixed-layer.ins-paper {
   background-color: var(--bg-paper);
@@ -132,9 +128,7 @@ body {
 }
 
 @media (min-width: 768px) {
-  body {
-    padding: 20px 16px;
-  }
+  body { padding: 20px 16px; }
   .app-shell {
     min-height: calc(100vh - 40px);
     border-radius: 30px;
@@ -154,12 +148,9 @@ body {
     border-bottom-left-radius: 26px;
     border-bottom-right-radius: 26px;
   }
-  .app-content-layer {
-    min-height: calc(100vh - 48px);
-  }
+  .app-content-layer { min-height: calc(100vh - 48px); }
 }
 
-/* Core Surface Cards */
 .soft-card {
   background: rgba(var(--card-bg-rgb), var(--card-alpha));
   backdrop-filter: blur(10px);
@@ -169,7 +160,7 @@ body {
   box-shadow: 0 2px 14px rgba(0, 0, 0, 0.03);
 }
 
-/* Centered Symmetrical Split-Header Hero Card (Plan A) */
+/* Centered Split-Header Hero Card */
 .hero-split-card {
   background: rgba(var(--card-bg-rgb), var(--hero-alpha));
   backdrop-filter: blur(12px);
@@ -181,7 +172,7 @@ body {
 }
 
 .hero-top-band {
-  height: 54px;
+  height: 52px;
   background-color: var(--surface-subtle);
   background-image: radial-gradient(var(--dot-rgba) 1.1px, transparent 1.1px);
   background-size: 12px 12px;
@@ -202,45 +193,44 @@ body {
   margin: -34px auto 0;
   position: relative;
   z-index: 2;
+  overflow: hidden;
+  cursor: pointer;
+  transition: transform 0.2s ease;
 }
 
-/* Ins Aesthetic Soft Slider Widget */
-.ins-slider-track {
-  height: 26px;
-  border-radius: 999px;
-  background: var(--surface-subtle);
+.hero-mascot-ring:active {
+  transform: scale(0.95);
+}
+
+/* Twin Aesthetic Square Cards (Plan 1) */
+.ins-twin-card {
+  background: rgba(var(--card-bg-rgb), var(--card-alpha));
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   border: 1px solid var(--border-hairline);
+  border-radius: 20px;
+  padding: 13px 14px;
   position: relative;
   overflow: hidden;
-  display: flex;
-  align-items: center;
-  padding: 0 10px;
+  box-shadow: 0 3px 14px rgba(0, 0, 0, 0.03);
+  transition: border-color 0.2s ease, transform 0.15s ease;
 }
 
-.ins-slider-fill {
+.ins-twin-card:active {
+  transform: scale(0.98);
+}
+
+.ins-twin-card::before {
+  content: "";
   position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  background: var(--pink-soft);
-  border-radius: 999px;
-  transition: width 0.45s ease;
+  inset: 0;
+  background-image: radial-gradient(var(--dot-rgba) 0.9px, transparent 0.9px);
+  background-size: 14px 14px;
+  opacity: 0.45;
+  pointer-events: none;
 }
 
-.ins-slider-knob {
-  width: 16px;
-  height: 16px;
-  border-radius: 999px;
-  background: rgba(var(--card-bg-rgb), 0.98);
-  border: 1px solid var(--border-hairline);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
-  position: absolute;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  transition: left 0.45s ease;
-}
-
-/* Browser-style 4-Tab Bar for Import/AI */
+/* Browser-style 4-Tab Bar */
 .ins-browser-tabs {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -264,9 +254,7 @@ body {
   background: transparent;
 }
 
-.ins-browser-tab:last-child {
-  border-right: none;
-}
+.ins-browser-tab:last-child { border-right: none; }
 
 .ins-browser-tab.active {
   background: var(--btn-primary-bg);
@@ -274,7 +262,7 @@ body {
   font-weight: 600;
 }
 
-/* Scalloped Hang-Tag Receipt Header (Image 10 inspiration!) */
+/* Scalloped Hang-Tag Receipt Header */
 .receipt-tag-header {
   background: var(--surface-subtle);
   background-image: radial-gradient(var(--dot-rgba) 1px, transparent 1px);
@@ -299,20 +287,14 @@ body {
 
 .receipt-scallop {
   height: 10px;
-  background:
-    radial-gradient(circle at 10px 0, var(--surface-subtle) 8px, transparent 8.5px) repeat-x;
+  background: radial-gradient(circle at 10px 0, var(--surface-subtle) 8px, transparent 8.5px) repeat-x;
   background-size: 20px 10px;
   margin-top: -1px;
   position: relative;
   z-index: 2;
 }
 
-.receipt-slot {
-  overflow: hidden;
-  position: relative;
-  margin-top: -6px;
-}
-
+.receipt-slot { overflow: hidden; position: relative; margin-top: -6px; }
 .receipt-paper {
   background: #ffffff;
   color: #18181b;
@@ -321,16 +303,11 @@ body {
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.07);
   transform-origin: top center;
 }
-
-.receipt-paper.printing {
-  animation: feedPaper 0.7s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
+.receipt-paper.printing { animation: feedPaper 0.7s cubic-bezier(0.22, 1, 0.36, 1); }
 @keyframes feedPaper {
   0% { transform: translateY(-60%); opacity: 0.2; }
   100% { transform: translateY(0); opacity: 1; }
 }
-
 .receipt-zigzag {
   height: 10px;
   background:
@@ -339,7 +316,6 @@ body {
   filter: drop-shadow(0 3px 2px rgba(0, 0, 0, 0.06));
 }
 
-/* Decorative Barcode */
 .ins-barcode {
   height: 26px;
   width: 68%;
@@ -356,7 +332,16 @@ body {
   opacity: 0.78;
 }
 
-/* Utility Theme Helpers */
+/* Interest Sub-Tag Dots (书 / 游戏 / 周边) */
+.interest-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+/* Theme Helpers */
 .ink-primary { color: var(--ink-primary); }
 .ink-secondary { color: var(--ink-secondary); }
 .ink-muted { color: var(--ink-muted); }
@@ -364,16 +349,9 @@ body {
 .bg-subtle { background-color: var(--surface-subtle); }
 .bg-pink-soft { background-color: var(--pink-soft); }
 .border-hair { border-color: var(--border-hairline); }
-.btn-primary {
-  background: var(--btn-primary-bg);
-  color: var(--btn-primary-text);
-}
+.btn-primary { background: var(--btn-primary-bg); color: var(--btn-primary-text); }
 .btn-primary:hover { opacity: 0.9; }
-
-.dotted-divider {
-  border-bottom: 1px dashed var(--border-hairline);
-}
-
+.dotted-divider { border-bottom: 1px dashed var(--border-hairline); }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
@@ -383,23 +361,7 @@ body {
   to { opacity: 1; transform: translate(-50%, 0); }
 }
 
-.sheet-backdrop {
-  background: rgba(18, 18, 22, 0.42);
-  backdrop-filter: blur(4px);
-}
-
-.modal-panel {
-  background: rgba(var(--card-bg-rgb), 0.98);
-  border: 1px solid var(--border-hairline);
-  color: var(--ink-primary);
-}
-
-.ins-input {
-  background: var(--surface-subtle);
-  border: 1px solid var(--border-hairline);
-  color: var(--ink-primary);
-}
-.ins-input:focus {
-  outline: none;
-  border-color: var(--pink-accent);
-}
+.sheet-backdrop { background: rgba(18, 18, 22, 0.42); backdrop-filter: blur(4px); }
+.modal-panel { background: rgba(var(--card-bg-rgb), 0.98); border: 1px solid var(--border-hairline); color: var(--ink-primary); }
+.ins-input { background: var(--surface-subtle); border: 1px solid var(--border-hairline); color: var(--ink-primary); }
+.ins-input:focus { outline: none; border-color: var(--pink-accent); }

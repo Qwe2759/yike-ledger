@@ -1,23 +1,26 @@
 /* ============================================================================
-   yike-ledger / Money-more · ui.js
-   纯视图渲染、图表、日历、小票与交互事件层。
-   以后想加新统计图、调卡片排版、改图标，只需修改这个文件！
+   yike-ledger · ui.js (v5.0)
+   纯视图渲染、图表、日历（默认视图）、双格小方卡、兴趣小类圆点、
+   报表收入分析、头像点击替换与 theme.css 主题管理。
    ============================================================================ */
 
 let activeTab = 'ledger';
 let activeImpTab = 'upload';
-let ledgerViewMode = 'list';
-let ledgerSortBy = 'time'; // 'time' | 'amount'
+let ledgerViewMode = 'calendar'; // v5.0 默认打开日历视图！
+let ledgerSortBy = 'time';       // 'time' | 'amount'
 let selectedCalDate = '';
 let selectedCategoryFilter = 'ALL';
 let searchKeyword = '';
-let reportMode = 'month';
+let reportMode = 'month';        // 'month' | 'year'
+let reportFlow = 'expense';      // 'expense' | 'income' (方式 A，默认支出)
 let reportYear = new Date().getFullYear();
 let editingTxId = null;
 let addTxType = 'expense';
-let addTxSelectedCat = '餐饮美食';
+let addTxSelectedCat = '吃饭';
+let addTxSubTag = '';
 let recatTxId = null;
-let recatSelectedCat = '餐饮美食';
+let recatSelectedCat = '日用';
+let recatSubTag = '';
 let pendingEncryptedFile = null;
 let pendingEncryptedType = 'zip';
 let pendingUnknownRows = null;
@@ -39,6 +42,7 @@ function catIconHtml(iconName, cls = 'w-3.5 h-3.5') {
 
 function showToast(msg) {
   const el = document.getElementById('toastEl');
+  if (!el) return;
   el.textContent = msg;
   el.classList.remove('hidden', 'toast-enter');
   void el.offsetWidth;
@@ -67,7 +71,18 @@ function applyThemeAndBackground() {
   const themeBtn = document.getElementById('toggleThemeBtn');
   if (themeBtn) themeBtn.innerHTML = isDark ? '<i data-lucide="sun" class="w-3.5 h-3.5"></i>' : '<i data-lucide="moon" class="w-3.5 h-3.5"></i>';
 
-  const cardOp = Math.min(96, Math.max(35, Number(appState.cardOpacity ?? 82)));
+  // Custom theme.css override
+  const overrideEl = document.getElementById('customThemeOverride');
+  if (overrideEl) overrideEl.textContent = appState.activeThemeCss || '';
+
+  // Avatar (default cat cutout vs user custom avatar)
+  const avatarImg = document.getElementById('heroMascotImg');
+  if (avatarImg) {
+    if (!avatarImg.dataset.defaultSrc && avatarImg.src) avatarImg.dataset.defaultSrc = avatarImg.src;
+    avatarImg.src = appState.customAvatar || avatarImg.dataset.defaultSrc || '';
+  }
+
+  const cardOp = Math.min(96, Math.max(35, Number(appState.cardOpacity ?? 84)));
   document.documentElement.style.setProperty('--card-alpha', (cardOp / 100).toFixed(2));
   document.documentElement.style.setProperty('--hero-alpha', Math.min(0.96, (cardOp + 6) / 100).toFixed(2));
 
@@ -97,7 +112,7 @@ function compressImageFile(file, maxW = 1080) {
         canvas.width = Math.round(img.width * scale);
         canvas.height = Math.round(img.height * scale);
         canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL('image/jpeg', 0.82));
+        resolve(canvas.toDataURL('image/jpeg', 0.84));
       };
       img.onerror = reject;
       img.src = reader.result;
@@ -147,14 +162,13 @@ function renderAll() {
 }
 
 // =========================================================================
-// VIEW 1: LEDGER HOME (Plan A Centered Hero + Soft Slider Widget + Calendar/List + Sort)
+// VIEW 1: LEDGER HOME (Centered Hero + Plan 1 Twin Square Cards + Calendar Default)
 // =========================================================================
 function renderLedgerView() {
   const ym = appState.currentMonth;
   const sum = getMonthSummary(ym);
-  const prevSum = getMonthSummary(shiftMonth(ym, -1));
 
-  // Header Lock Icon (no ugly black banner!)
+  // Header Lock Icon
   const locked = isMonthLocked(ym);
   const lockBtn = document.getElementById('toggleMonthLockBtn');
   if (lockBtn) {
@@ -169,33 +183,28 @@ function renderLedgerView() {
   document.getElementById('heroIncome').textContent = `¥ ${fmtMoney(sum.income)}`;
   document.getElementById('heroBalance').textContent = `${sum.balance >= 0 ? '¥ ' : '-¥ '}${fmtMoney(Math.abs(sum.balance))}`;
 
-  // Soft Slider Widget
-  document.getElementById('moodQuoteText').textContent = appState.moodQuote || '♡ 把每一笔日常，轻轻收好';
+  // Plan 1: Twin Square Cards + Hero Bottom Budget Hairline
   const budget = Math.max(1, Number(appState.monthlyBudget || 4500));
   const remain = budget - sum.netExpense;
   const pct = Math.min(100, Math.round((sum.netExpense / budget) * 100));
-  document.getElementById('heroBudgetText').textContent = remain >= 0 ? `预算余 ¥${fmtMoney(remain)}` : `超预算 ¥${fmtMoney(Math.abs(remain))}`;
-  document.getElementById('heroBudgetPct').textContent = `${pct}%`;
   document.getElementById('heroBudgetBar').style.width = `${pct}%`;
-  document.getElementById('heroBudgetKnob').style.left = `${Math.max(4, Math.min(96, pct))}%`;
+  document.getElementById('heroBudgetPct').textContent = `${pct}%`;
+  document.getElementById('heroBudgetText').textContent = remain >= 0 ? `¥${fmtMoney(remain)}` : `-¥${fmtMoney(Math.abs(remain))}`;
+  document.getElementById('heroBudgetSub').textContent = remain >= 0 ? '本月剩余额度 ✦' : '已超出月度预算';
 
-  const topEntry = Object.entries(sum.byCategory).filter(([k]) => k !== '待确认').sort((a, b) => b[1] - a[1])[0];
+  document.getElementById('moodQuoteText').textContent = appState.moodQuote || '把每一笔日常收好';
   const insightEl = document.getElementById('insightText');
-  if (topEntry && topEntry[1] > 0) {
-    const [catName, amt] = topEntry;
-    const share = sum.netExpense > 0 ? Math.round((amt / sum.netExpense) * 100) : 0;
-    const prevAmt = prevSum.byCategory[catName] || 0;
-    const diffStr = prevAmt > 0 ? (amt > prevAmt ? ` · 比上月多 ¥${Math.round(amt - prevAmt)}` : ` · 比上月省 ¥${Math.round(prevAmt - amt)}`) : '';
-    insightEl.textContent = `✦ ${catName} ¥${amt.toFixed(0)} (${share}%)${diffStr}`;
-    document.getElementById('insightSliderFill').style.width = `${Math.max(18, share)}%`;
-    document.getElementById('insightSliderKnob').style.left = `${Math.max(18, Math.min(94, share))}%`;
+  const snackAmt = sum.byCategory['零食'] || 0;
+  const topEntry = Object.entries(sum.byCategory).filter(([k]) => k !== '待确认').sort((a, b) => b[1] - a[1])[0];
+  if (snackAmt > 0) {
+    insightEl.textContent = `零食本月 ¥${snackAmt.toFixed(0)} · 点此改寄语`;
+  } else if (topEntry && topEntry[1] > 0) {
+    insightEl.textContent = `${topEntry[0]}本月 ¥${topEntry[1].toFixed(0)}`;
   } else {
-    insightEl.textContent = '✦ 空白账本已就绪，去导入账单或点 + 记一笔';
-    document.getElementById('insightSliderFill').style.width = '28%';
-    document.getElementById('insightSliderKnob').style.left = '28%';
+    insightEl.textContent = '零食本月 ¥0 · 点此改寄语';
   }
 
-  // Sort & View Mode Controls (Calendar FIRST!)
+  // Sort & View Mode Controls (Calendar FIRST & Default)
   document.getElementById('sortLabelText').textContent = ledgerSortBy === 'amount' ? '金额' : '时间';
   const isCal = ledgerViewMode === 'calendar';
   document.getElementById('viewModeCalBtn').className = isCal ? 'px-2.5 py-1.5 rounded-xl text-[11px] font-medium btn-primary transition' : 'px-2.5 py-1.5 rounded-xl text-[11px] font-medium ink-muted transition';
@@ -203,7 +212,7 @@ function renderLedgerView() {
   document.getElementById('calendarViewContainer').classList.toggle('hidden', !isCal);
   document.getElementById('transactionListContainer').classList.toggle('hidden', isCal);
 
-  // Category Chips with Counts
+  // Category Filter Chips with Counts
   const catCounts = {};
   CATEGORIES.forEach(c => { catCounts[c.id] = 0; });
   sum.expenses.forEach(t => { const k = catCounts[t.category] !== undefined ? t.category : '待确认'; catCounts[k]++; });
@@ -222,7 +231,13 @@ function renderLedgerView() {
     }">${catIconHtml(ch.icon, 'w-3 h-3')}<span>${ch.label}</span></button>`;
   }).join('');
   filterRow.querySelectorAll('button[data-filter-cat]').forEach(btn => {
-    btn.addEventListener('click', () => { selectedCategoryFilter = btn.dataset.filterCat; renderLedgerView(); if (window.lucide) lucide.createIcons(); });
+    btn.addEventListener('click', () => {
+      selectedCategoryFilter = btn.dataset.filterCat;
+      // Clicking a specific category or filtered chip while in calendar switches smoothly if searching/filtering filtered
+      if (selectedCategoryFilter === 'FILTERED' && ledgerViewMode === 'calendar') ledgerViewMode = 'list';
+      renderLedgerView();
+      if (window.lucide) lucide.createIcons();
+    });
   });
 
   if (isCal) {
@@ -236,7 +251,12 @@ function renderLedgerView() {
   }
   if (searchKeyword.trim()) {
     const kw = searchKeyword.trim().toLowerCase();
-    displayList = displayList.filter(t => (t.merchant || '').toLowerCase().includes(kw) || (t.category || '').toLowerCase().includes(kw) || String(t.amount).includes(kw));
+    displayList = displayList.filter(t =>
+      (t.merchant || '').toLowerCase().includes(kw) ||
+      (t.category || '').toLowerCase().includes(kw) ||
+      (t.subTag || '').toLowerCase().includes(kw) ||
+      String(t.amount).includes(kw)
+    );
   }
 
   const container = document.getElementById('transactionListContainer');
@@ -271,21 +291,38 @@ function renderLedgerView() {
   container.querySelectorAll('button[data-recat-id]').forEach(btn => btn.addEventListener('click', (e) => { e.stopPropagation(); openRecatModal(btn.dataset.recatId); }));
   container.querySelectorAll('button[data-restore-id]').forEach(btn => btn.addEventListener('click', async () => {
     const tx = appState.transactions.find(x => x.id === btn.dataset.restoreId);
-    if (tx) { tx.status = 'active'; const m = matchCategorySmart(tx.rawMerchant || tx.merchant, tx.rawAlipayCat); tx.category = m.category; tx.catSource = m.source; await saveState(); showToast('已恢复计入'); renderAll(); }
+    if (tx) {
+      tx.status = 'active';
+      const m = matchCategorySmart(tx.rawMerchant || tx.merchant, tx.rawAlipayCat);
+      tx.category = m.category; tx.subTag = m.subTag || ''; tx.catSource = m.source;
+      await saveState(); showToast('已恢复计入'); renderAll();
+    }
   }));
 }
 
 function renderTxRowHtml(t, isLast, showDate) {
   const cat = CAT_MAP[t.category] || { icon: t.type === 'income' ? 'arrow-down-left' : 'shield-off' };
   const isFiltered = t.status === 'filtered';
+  const subInfo = (t.category === '兴趣' && t.subTag && INTEREST_SUBTAG_MAP[t.subTag]) ? INTEREST_SUBTAG_MAP[t.subTag] : null;
+  const subDotInline = subInfo
+    ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-subtle text-[9px] ink-secondary" title="兴趣·${subInfo.label}"><span class="interest-dot" style="background:${subInfo.color}"></span>${subInfo.label}</span>`
+    : '';
+  const catBtnLabel = subInfo
+    ? `<span class="inline-flex items-center gap-1"><span class="interest-dot" style="background:${subInfo.color}"></span>${t.category}·${subInfo.label} ▾</span>`
+    : `${t.category} ▾`;
+
   return `<div class="py-3 flex items-start justify-between gap-2.5 ${isLast ? '' : 'dotted-divider'}">
     <div ${isFiltered ? '' : `data-edit-tx="${t.id}"`} class="flex items-start gap-2.5 min-w-0 flex-1 ${isFiltered ? '' : 'cursor-pointer active:opacity-70'}">
-      <div class="w-8 h-8 rounded-xl bg-subtle border border-hair flex items-center justify-center ink-secondary shrink-0 mt-0.5">${catIconHtml(cat.icon, 'w-3.5 h-3.5')}</div>
+      <div class="w-8 h-8 rounded-xl bg-subtle border border-hair flex items-center justify-center ink-secondary shrink-0 mt-0.5 relative">
+        ${catIconHtml(cat.icon, 'w-3.5 h-3.5')}
+        ${subInfo ? `<span class="interest-dot absolute -top-0.5 -right-0.5 ring-2 ring-white" style="background:${subInfo.color}"></span>` : ''}
+      </div>
       <div class="min-w-0 flex-1">
         <div class="text-xs font-medium ink-primary break-words leading-snug">${escapeHtml(t.merchant)}</div>
         <div class="flex items-center flex-wrap gap-1.5 mt-0.5 text-[10px] ink-muted">
           <span>${showDate ? `${t.date.slice(5)} ` : ''}${t.time || ''}</span>
           <span class="px-1.5 rounded bg-subtle">${t.platform || '手动'}</span>
+          ${subDotInline}
           ${t.refundOffset > 0 ? `<span class="px-1.5 rounded bg-pink-soft ink-pink">冲抵 ¥${t.refundOffset}</span>` : ''}
           ${isFiltered ? `<span class="px-1.5 rounded bg-pink-soft ink-pink">${escapeHtml(t.filterReason || '已过滤')}</span>` : ''}
         </div>
@@ -296,7 +333,7 @@ function renderTxRowHtml(t, isLast, showDate) {
       ${isFiltered
         ? `<button type="button" data-restore-id="${t.id}" class="text-[10px] px-2 py-0.5 rounded-full bg-subtle ink-primary">恢复</button>`
         : (t.type === 'expense'
-          ? `<button type="button" data-recat-id="${t.id}" class="text-[10px] px-2 py-0.5 rounded-full ${t.category === '待确认' ? 'bg-pink-soft ink-pink font-medium' : 'bg-subtle ink-secondary'}">${t.category} ▾</button>`
+          ? `<button type="button" data-recat-id="${t.id}" class="text-[10px] px-2 py-0.5 rounded-full ${t.category === '待确认' ? 'bg-pink-soft ink-pink font-medium' : 'bg-subtle ink-secondary'}">${catBtnLabel}</button>`
           : `<span class="text-[10px] ink-muted">收入</span>`)}
     </div>
   </div>`;
@@ -306,8 +343,26 @@ function renderCalendarView(ym, sum) {
   const [y, m] = ym.split('-').map(Number);
   const firstDow = (new Date(y, m - 1, 1).getDay() + 6) % 7;
   const daysInMonth = new Date(y, m, 0).getDate();
+
+  // Filter active items by category/search if selected
+  let filteredActive = [...sum.active];
+  if (selectedCategoryFilter !== 'ALL' && selectedCategoryFilter !== 'FILTERED') {
+    filteredActive = filteredActive.filter(t => t.category === selectedCategoryFilter);
+  }
+  if (searchKeyword.trim()) {
+    const kw = searchKeyword.trim().toLowerCase();
+    filteredActive = filteredActive.filter(t =>
+      (t.merchant || '').toLowerCase().includes(kw) ||
+      (t.category || '').toLowerCase().includes(kw) ||
+      (t.subTag || '').toLowerCase().includes(kw) ||
+      String(t.amount).includes(kw)
+    );
+  }
+
   const daySpend = {};
-  sum.expenses.forEach(t => { daySpend[t.date] = (daySpend[t.date] || 0) + Number(t.amount || 0); });
+  filteredActive.filter(t => t.type === 'expense').forEach(t => {
+    daySpend[t.date] = (daySpend[t.date] || 0) + Number(t.amount || 0);
+  });
   const maxSpend = Math.max(1, ...Object.values(daySpend));
 
   if (!selectedCalDate || !selectedCalDate.startsWith(ym)) {
@@ -331,7 +386,7 @@ function renderCalendarView(ym, sum) {
   grid.innerHTML = cellsHtml;
   grid.querySelectorAll('button[data-cal-date]').forEach(btn => btn.addEventListener('click', () => { selectedCalDate = btn.dataset.calDate; renderCalendarView(ym, sum); if (window.lucide) lucide.createIcons(); }));
 
-  let dayItems = sum.active.filter(t => t.date === selectedCalDate);
+  let dayItems = filteredActive.filter(t => t.date === selectedCalDate);
   if (ledgerSortBy === 'amount') dayItems.sort((a, b) => Number(b.amount) - Number(a.amount));
   const dayExp = dayItems.filter(t => t.type === 'expense').reduce((a, b) => a + Number(b.amount), 0);
   const detailEl = document.getElementById('calendarDayDetail');
@@ -358,7 +413,6 @@ function renderImportView() {
   document.getElementById('impTabPendingDot').textContent = sum.pendingCount > 0 ? `(${sum.pendingCount})` : '';
   document.getElementById('cleanCompactLabel').textContent = `已自动过滤 ${sum.filtered.length} 笔无效流水 · 冲抵退款 ${sum.refundCount} 笔`;
 
-  // Filtered list
   const fBox = document.getElementById('filteredItemsList');
   fBox.innerHTML = sum.filtered.length === 0
     ? `<div class="text-[11px] ink-muted text-center py-2">本月暂无被拦截流水</div>`
@@ -368,7 +422,12 @@ function renderImportView() {
       </div>`).join('');
   fBox.querySelectorAll('button[data-restore-clean]').forEach(btn => btn.addEventListener('click', async () => {
     const tx = appState.transactions.find(x => x.id === btn.dataset.restoreClean);
-    if (tx) { tx.status = 'active'; const m = matchCategorySmart(tx.rawMerchant || tx.merchant, tx.rawAlipayCat); tx.category = m.category; tx.catSource = m.source; await saveState(); showToast('已恢复'); renderAll(); }
+    if (tx) {
+      tx.status = 'active';
+      const m = matchCategorySmart(tx.rawMerchant || tx.merchant, tx.rawAlipayCat);
+      tx.category = m.category; tx.subTag = m.subTag || ''; tx.catSource = m.source;
+      await saveState(); showToast('已恢复'); renderAll();
+    }
   }));
 
   // Rules Tab
@@ -393,7 +452,7 @@ function renderImportView() {
   document.getElementById('pendingCountBadge').textContent = `${pending.length} 笔`;
   const triageList = document.getElementById('fastTriageList');
   const smallCount = pending.filter(t => t.amount <= 50).length;
-  document.getElementById('bulkSmallDailyBtn').textContent = `≤ ¥50 归「日用百货」(${smallCount} 笔)`;
+  document.getElementById('bulkSmallDailyBtn').textContent = `≤ ¥50 归「日用」(${smallCount} 笔)`;
   document.getElementById('triageQuickActions').classList.toggle('hidden', smallCount === 0);
 
   triageList.innerHTML = pending.length === 0
@@ -411,7 +470,9 @@ function renderImportView() {
     const tx = appState.transactions.find(x => x.id === btn.dataset.triageTx);
     if (!tx) return;
     const cat = btn.dataset.triageCat;
-    tx.category = cat; tx.catSource = '速分确认';
+    tx.category = cat;
+    tx.subTag = cat === '兴趣' ? detectInterestSubTag(tx.rawMerchant || tx.merchant) : '';
+    tx.catSource = '速分确认';
     if (!isGenericEcommerce(tx.merchant)) {
       const kw = (tx.merchant || '').split(/[·（( _-]/)[0].trim().slice(0, 10);
       if (kw.length >= 2 && !appState.rules.some(r => r.keyword.toLowerCase() === kw.toLowerCase())) {
@@ -435,29 +496,103 @@ function renderImportView() {
 }
 
 // =========================================================================
-// VIEW 3: REPORTS (MONTHLY & ANNUAL)
+// VIEW 3: REPORTS (MONTHLY/ANNUAL + WAY A EXPENSE/INCOME TOGGLE)
 // =========================================================================
 function renderReportsView() {
   const isYear = reportMode === 'year';
+  const isIncome = reportFlow === 'income';
+  const isDark = appState.themeMode === 'dark';
+
   document.getElementById('reportModeMonthBtn').className = isYear ? 'py-1.5 rounded-xl text-xs font-medium ink-muted transition' : 'py-1.5 rounded-xl text-xs font-semibold btn-primary transition';
   document.getElementById('reportModeYearBtn').className = isYear ? 'py-1.5 rounded-xl text-xs font-semibold btn-primary transition' : 'py-1.5 rounded-xl text-xs font-medium ink-muted transition';
+  document.getElementById('reportFlowExpenseBtn').className = isIncome ? 'py-1.5 rounded-xl text-xs font-medium ink-muted transition' : 'py-1.5 rounded-xl text-xs font-semibold btn-primary transition';
+  document.getElementById('reportFlowIncomeBtn').className = isIncome ? 'py-1.5 rounded-xl text-xs font-semibold btn-primary transition' : 'py-1.5 rounded-xl text-xs font-medium ink-muted transition';
+
   const ys = document.getElementById('reportYearSwitcher');
   ys.classList.toggle('hidden', !isYear); ys.classList.toggle('flex', isYear);
   document.getElementById('reportYearText').textContent = `${reportYear}年`;
   document.getElementById('annualSummaryStrip').classList.toggle('hidden', !isYear);
-  document.getElementById('recentSevenCard').classList.toggle('hidden', isYear);
+
+  document.getElementById('reportExpenseBreakdownCard').classList.toggle('hidden', isIncome);
+  document.getElementById('reportIncomeListCard').classList.toggle('hidden', !isIncome);
+  document.getElementById('trendCategorySelect').classList.toggle('hidden', isIncome);
+  document.getElementById('recentSevenCard').classList.toggle('hidden', isYear || isIncome);
 
   const ym = appState.currentMonth;
   const sum = isYear ? getYearSummary(reportYear) : getMonthSummary(ym);
-  const isDark = appState.themeMode === 'dark';
 
+  if (isYear) {
+    document.getElementById('annualTotalExp').textContent = `¥${fmtMoney(sum.netExpense)}`;
+    document.getElementById('annualTotalInc').textContent = `¥${fmtMoney(sum.income)}`;
+    const bal = sum.balance;
+    document.getElementById('annualBalance').textContent = `${bal >= 0 ? '¥' : '-¥'}${fmtMoney(Math.abs(bal))}`;
+  }
+
+  // ---- INCOME ANALYSIS MODE (Way A) ----
+  if (isIncome) {
+    if (isYear) {
+      document.getElementById('reportKpi1Label').textContent = `${reportYear}年 总收入`;
+      document.getElementById('reportDailyAvg').textContent = `¥ ${fmtMoney(sum.income)}`;
+      document.getElementById('reportMomBadge').textContent = `有收入月份：${sum.incomeMonths} 个月`;
+      document.getElementById('reportKpi2Label').textContent = '月均收入';
+      document.getElementById('reportTopCat').textContent = `¥ ${fmtMoney(sum.incomeMonths > 0 ? sum.income / sum.incomeMonths : 0)}`;
+      document.getElementById('reportTopCatAmt').textContent = `共 ${sum.incomes.length} 笔收入`;
+      document.getElementById('trendChartTitle').textContent = `${reportYear}年 1-12月收入趋势`;
+    } else {
+      const prevSum = getMonthSummary(shiftMonth(ym, -1));
+      document.getElementById('reportKpi1Label').textContent = '本月总收入';
+      document.getElementById('reportDailyAvg').textContent = `¥ ${fmtMoney(sum.income)}`;
+      const momEl = document.getElementById('reportMomBadge');
+      if (prevSum.income > 0) {
+        const pct = (((sum.income - prevSum.income) / prevSum.income) * 100).toFixed(1);
+        momEl.textContent = `环比上月 ${Number(pct) > 0 ? '+' : ''}${pct}%`;
+      } else momEl.textContent = '上月暂无收入对比';
+      document.getElementById('reportKpi2Label').textContent = '收入笔数';
+      document.getElementById('reportTopCat').textContent = `${sum.incomes.length} 笔`;
+      document.getElementById('reportTopCatAmt').textContent = sum.incomes.length > 0 ? `单笔均 ¥${fmtMoney(sum.income / sum.incomes.length)}` : '本月暂无入账';
+      document.getElementById('trendChartTitle').textContent = '近 6 个月收入趋势';
+    }
+
+    // Income List
+    const sortedInc = [...sum.incomes].sort((a, b) => `${b.date} ${b.time}`.localeCompare(`${a.date} ${a.time}`));
+    document.getElementById('reportIncomeCountBadge').textContent = `${sortedInc.length} 笔`;
+    const incListEl = document.getElementById('reportIncomeList');
+    incListEl.innerHTML = sortedInc.length === 0
+      ? `<div class="py-6 text-center text-xs ink-muted">该时段暂无收入记录</div>`
+      : sortedInc.map((t, idx) => `<div data-edit-inc="${t.id}" class="py-2.5 flex items-center justify-between gap-2 cursor-pointer hover:opacity-80 ${idx === sortedInc.length - 1 ? '' : 'dotted-divider'}">
+          <div class="min-w-0">
+            <div class="text-xs font-medium ink-primary truncate">${escapeHtml(t.merchant)}</div>
+            <div class="text-[10px] ink-muted mt-0.5">${t.date} ${t.time || ''} · ${t.platform || '手动'}</div>
+          </div>
+          <div class="serif-num text-sm font-semibold ink-pink shrink-0">+¥${fmtMoney(t.amount)}</div>
+        </div>`).join('');
+    incListEl.querySelectorAll('[data-edit-inc]').forEach(el => el.addEventListener('click', () => openEditTxModal(el.dataset.editInc)));
+
+    // Income Trend Bar Chart
+    const months = isYear ? Array.from({ length: 12 }, (_, i) => `${reportYear}-${String(i + 1).padStart(2, '0')}`) : Array.from({ length: 6 }, (_, i) => shiftMonth(ym, i - 5));
+    const values = months.map(m => getMonthSummary(m).income);
+    const maxVal = Math.max(0, ...values);
+    if (trendChart) trendChart.destroy();
+    const tCtx = document.getElementById('monthlyTrendChart');
+    if (window.Chart && tCtx) {
+      trendChart = new Chart(tCtx, {
+        type: 'bar',
+        data: {
+          labels: months.map(m => `${parseInt(m.split('-')[1], 10)}月`),
+          datasets: [{ data: values, backgroundColor: months.map((m, idx) => isYear ? (values[idx] > 0 && values[idx] === maxVal ? '#d4a3b5' : (isDark ? '#71717a' : '#27272a')) : (m === ym ? '#d4a3b5' : (isDark ? '#3f3f46' : '#d4d4d8'))), borderRadius: 8, maxBarThickness: isYear ? 16 : 26 }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, grid: { color: isDark ? '#27272a' : '#ececf0' }, ticks: { font: { size: 10 }, color: '#71717a' } }, x: { grid: { display: false }, ticks: { font: { size: 10 }, color: '#71717a' } } } }
+      });
+    }
+    return;
+  }
+
+  // ---- EXPENSE ANALYSIS MODE (Default) ----
+  document.getElementById('reportKpi2Label').textContent = '头号消费分类';
   if (isYear) {
     document.getElementById('reportKpi1Label').textContent = `${reportYear}年 月均支出`;
     document.getElementById('reportDailyAvg').textContent = `¥ ${fmtMoney(sum.activeMonths > 0 ? sum.netExpense / sum.activeMonths : 0)}`;
     document.getElementById('reportMomBadge').textContent = `有记录月份：${sum.activeMonths} 个月`;
-    document.getElementById('annualTotalExp').textContent = `¥${fmtMoney(sum.netExpense)}`;
-    document.getElementById('annualTotalInc').textContent = `¥${fmtMoney(sum.income)}`;
-    document.getElementById('annualTxCount').textContent = `${sum.txCount} 笔`;
     document.getElementById('trendChartTitle').textContent = `${reportYear}年 1-12月消费趋势`;
   } else {
     const prevSum = getMonthSummary(shiftMonth(ym, -1));
@@ -473,8 +608,8 @@ function renderReportsView() {
   }
 
   const TONES = isDark
-    ? ['#f4f4f5', '#d8a7b8', '#a1a1aa', '#71717a', '#52525b', '#3f3f46', '#e6cad4', '#27272a']
-    : ['#27272a', '#d4a3b5', '#52525b', '#71717a', '#a1a1aa', '#c4c4cc', '#e2cfd6', '#e4e4e7'];
+    ? ['#f4f4f5', '#d8a7b8', '#a1a1aa', '#71717a', '#52525b', '#e6cad4', '#3f3f46', '#c4b5be', '#27272a']
+    : ['#27272a', '#d4a3b5', '#52525b', '#a87487', '#71717a', '#a1a1aa', '#c4c4cc', '#e2cfd6', '#d4d4d8'];
   const catEntries = CATEGORIES.map(c => ({ ...c, amount: +(sum.byCategory[c.id] || 0).toFixed(2) }))
     .filter(c => c.amount > 0).sort((a, b) => b.amount - a.amount)
     .map((c, idx) => ({ ...c, tone: TONES[idx % TONES.length] }));
@@ -546,12 +681,61 @@ function renderReportsView() {
 }
 
 // =========================================================================
-// VIEW 4: CLEAN SCALLOPED RECEIPT, SAVINGS & VAULT
+// VIEW 4: SETTINGS (THEME STUDIO + SCALLOPED RECEIPT + SAVINGS + VAULT)
 // =========================================================================
 function renderVaultView() {
   const ym = appState.currentMonth;
   const sum = getMonthSummary(ym);
 
+  // Theme Studio (theme.css version manager)
+  const themesEl = document.getElementById('savedThemesList');
+  if (themesEl) {
+    const isDef = !appState.activeThemeCss || appState.activeThemeId === 'default';
+    const items = [
+      `<div class="flex items-center justify-between px-3 py-2 rounded-xl bg-subtle text-xs">
+        <button type="button" data-use-theme="default" class="flex items-center gap-2 text-left flex-1 min-w-0">
+          <span class="w-2 h-2 rounded-full ${isDef ? '' : 'opacity-25'}" style="background: var(--pink-accent);"></span>
+          <span class="font-medium ink-primary truncate">默认主题 · 黑白灰微粉 ins</span>
+        </button>
+        <span class="text-[10px] ${isDef ? 'ink-pink font-medium' : 'ink-muted'}">${isDef ? '使用中' : '切换'}</span>
+      </div>`,
+      ...(appState.savedThemes || []).map(th => {
+        const active = appState.activeThemeId === th.id;
+        return `<div class="flex items-center justify-between px-3 py-2 rounded-xl bg-subtle text-xs gap-2">
+          <button type="button" data-use-theme="${th.id}" class="flex items-center gap-2 text-left flex-1 min-w-0">
+            <span class="w-2 h-2 rounded-full ${active ? '' : 'opacity-25'}" style="background: var(--pink-accent);"></span>
+            <span class="font-medium ink-primary truncate">${escapeHtml(th.name)}</span>
+          </button>
+          <div class="flex items-center gap-2 shrink-0">
+            <span class="text-[10px] ${active ? 'ink-pink font-medium' : 'ink-muted'}">${active ? '使用中' : ''}</span>
+            <button type="button" data-del-theme="${th.id}" class="text-[10px] ink-muted hover:opacity-70">删除</button>
+          </div>
+        </div>`;
+      })
+    ];
+    themesEl.innerHTML = items.join('');
+    themesEl.querySelectorAll('button[data-use-theme]').forEach(btn => btn.addEventListener('click', async () => {
+      const id = btn.dataset.useTheme;
+      if (id === 'default') {
+        appState.activeThemeId = 'default';
+        appState.activeThemeCss = '';
+      } else {
+        const found = (appState.savedThemes || []).find(x => x.id === id);
+        if (!found) return;
+        appState.activeThemeId = found.id;
+        appState.activeThemeCss = found.css;
+      }
+      await saveState(); applyThemeAndBackground(); renderVaultView(); showToast('已切换美化主题');
+    }));
+    themesEl.querySelectorAll('button[data-del-theme]').forEach(btn => btn.addEventListener('click', async () => {
+      const id = btn.dataset.delTheme;
+      appState.savedThemes = (appState.savedThemes || []).filter(x => x.id !== id);
+      if (appState.activeThemeId === id) { appState.activeThemeId = 'default'; appState.activeThemeCss = ''; }
+      await saveState(); applyThemeAndBackground(); renderVaultView(); showToast('已删除美化版本');
+    }));
+  }
+
+  // Receipt Printer
   document.getElementById('printerLcdText').textContent = appState.printerLcd || '点击 OPEN 打印本月小票 ✦';
   document.getElementById('receiptFooterNote').textContent = appState.receiptFooter || '每一笔日常，都有地方安放 ♥';
   document.getElementById('receiptMonthLabel').textContent = `${ym.replace('-', '.')} · NO.${ym.replace('-', '')}`;
@@ -605,7 +789,7 @@ function renderVaultView() {
   }
 }
 
-// Clean Receipt PNG Export (zero clutter, customizable footer, decorative barcode!)
+// Clean Receipt PNG Export
 function downloadReceiptPng() {
   const ym = appState.currentMonth;
   const sum = getMonthSummary(ym);
@@ -631,7 +815,6 @@ function downloadReceiptPng() {
   y += 12; ctx.setLineDash([6, 6]); ctx.beginPath(); ctx.moveTo(70, y); ctx.lineTo(width - 70, y); ctx.stroke(); ctx.setLineDash([]);
   y += 44; ctx.textAlign = 'left'; ctx.fillStyle = '#18181b'; ctx.font = 'bold 24px sans-serif'; ctx.fillText('本月净支出', 80, y);
   ctx.textAlign = 'right'; ctx.fillStyle = '#a87487'; ctx.fillText(`¥ ${fmtMoney(sum.netExpense)}`, width - 80, y);
-  // Decorative barcode
   y += 28;
   for (let bx = 130; bx < width - 130; bx += 7) {
     const bw = (bx % 3 === 0) ? 4 : 2;
@@ -645,7 +828,7 @@ function downloadReceiptPng() {
 }
 
 // =========================================================================
-// MODALS & INTERACTIONS
+// MODALS & INTERACTIONS (WITH INTEREST SUB-TAG PICKERS)
 // =========================================================================
 function openGenericDialog({ title, subtitle, inputsHtml, onConfirm }) {
   document.getElementById('dialogTitle').textContent = title;
@@ -659,11 +842,27 @@ function openGenericDialog({ title, subtitle, inputsHtml, onConfirm }) {
   clone.addEventListener('click', async () => { if ((await onConfirm()) !== false) modal.classList.add('hidden'); });
 }
 
+function renderInterestSubPicker(wrapId, rowId, selectedVal, onPick) {
+  const wrap = document.getElementById(wrapId);
+  const row = document.getElementById(rowId);
+  if (!wrap || !row) return;
+  row.innerHTML = INTEREST_SUBTAGS.map(s => {
+    const on = selectedVal === s.id;
+    return `<button type="button" data-sub-pick="${s.id}" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] border border-hair transition ${on ? 'btn-primary font-medium' : 'bg-subtle ink-secondary'}">
+      <span class="interest-dot" style="background:${s.color}; ${on ? 'box-shadow:0 0 0 1.5px rgba(255,255,255,0.85);' : ''}"></span>
+      <span>${s.label}</span>
+    </button>`;
+  }).join('');
+  row.querySelectorAll('button[data-sub-pick]').forEach(btn => {
+    btn.addEventListener('click', () => onPick(btn.dataset.subPick));
+  });
+}
+
 function openAddTxModal(presetDate) {
   const targetDate = typeof presetDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(presetDate)
     ? presetDate : `${appState.currentMonth}-${String(Math.min(new Date().getDate(), 28)).padStart(2, '0')}`;
   if (isMonthLocked(targetDate.slice(0, 7))) { showToast('该月已开启对账锁，请先解锁'); return; }
-  editingTxId = null; addTxType = 'expense'; addTxSelectedCat = '餐饮美食';
+  editingTxId = null; addTxType = 'expense'; addTxSelectedCat = '吃饭'; addTxSubTag = '';
   document.getElementById('addTxModalTitle').textContent = '记一笔日常';
   document.getElementById('saveTxBtn').textContent = '保存';
   document.getElementById('deleteEditingTxBtn').classList.add('hidden');
@@ -685,7 +884,8 @@ function openEditTxModal(txId) {
   if (!tx) return;
   if (tx.date && isMonthLocked(tx.date.slice(0, 7))) { showToast('该月已开启对账锁，请先解锁'); return; }
   editingTxId = txId; addTxType = tx.type === 'income' ? 'income' : 'expense';
-  addTxSelectedCat = VALID_7_CATS.includes(tx.category) ? tx.category : '餐饮美食';
+  addTxSelectedCat = VALID_CATS.includes(tx.category) ? tx.category : '吃饭';
+  addTxSubTag = tx.category === '兴趣' ? (tx.subTag || detectInterestSubTag(tx.merchant)) : '';
   document.getElementById('addTxModalTitle').textContent = '编辑账单明细';
   document.getElementById('saveTxBtn').textContent = '保存修改';
   document.getElementById('deleteEditingTxBtn').classList.remove('hidden');
@@ -721,14 +921,30 @@ function renderAddTxCategories() {
     `<button type="button" data-pick-cat="${c.id}" class="p-2 rounded-2xl border border-hair flex flex-col items-center gap-1 transition ${addTxSelectedCat === c.id ? 'btn-primary shadow-sm' : 'bg-subtle ink-secondary'}">${catIconHtml(c.icon, 'w-4 h-4')}<span class="text-[10px]">${c.label}</span></button>`
   ).join('');
   if (window.lucide) lucide.createIcons();
-  grid.querySelectorAll('button[data-pick-cat]').forEach(btn => btn.addEventListener('click', () => { addTxSelectedCat = btn.dataset.pickCat; renderAddTxCategories(); }));
+  grid.querySelectorAll('button[data-pick-cat]').forEach(btn => btn.addEventListener('click', () => {
+    addTxSelectedCat = btn.dataset.pickCat;
+    if (addTxSelectedCat === '兴趣' && !addTxSubTag) addTxSubTag = '书';
+    renderAddTxCategories();
+  }));
+
+  const subWrap = document.getElementById('txInterestSubWrap');
+  const showSub = addTxSelectedCat === '兴趣';
+  subWrap.classList.toggle('hidden', !showSub);
+  if (showSub) {
+    renderInterestSubPicker('txInterestSubWrap', 'txInterestSubRow', addTxSubTag, (val) => {
+      addTxSubTag = val;
+      renderAddTxCategories();
+    });
+  }
 }
 
 function openRecatModal(txId) {
   const tx = appState.transactions.find(t => t.id === txId);
   if (!tx) return;
   if (tx.date && isMonthLocked(tx.date.slice(0, 7))) { showToast('该月已开启对账锁，请先解锁'); return; }
-  recatTxId = txId; recatSelectedCat = tx.category === '待确认' ? '日用百货' : tx.category;
+  recatTxId = txId;
+  recatSelectedCat = tx.category === '待确认' ? '日用' : (VALID_CATS.includes(tx.category) ? tx.category : '日用');
+  recatSubTag = recatSelectedCat === '兴趣' ? (tx.subTag || detectInterestSubTag(tx.merchant) || '书') : '';
   document.getElementById('recatTargetName').textContent = `${tx.merchant} · ¥${fmtMoney(tx.amount)}`;
   const isEcom = isGenericEcommerce(tx.merchant);
   document.getElementById('genericPlatformWarn').classList.toggle('hidden', !isEcom);
@@ -744,7 +960,21 @@ function renderRecatCategories() {
     `<button type="button" data-recat-pick="${c.id}" class="p-2 rounded-2xl border border-hair flex flex-col items-center gap-1 transition ${recatSelectedCat === c.id ? 'btn-primary shadow-sm' : 'bg-subtle ink-secondary'}">${catIconHtml(c.icon, 'w-4 h-4')}<span class="text-[10px]">${c.label}</span></button>`
   ).join('');
   if (window.lucide) lucide.createIcons();
-  grid.querySelectorAll('button[data-recat-pick]').forEach(btn => btn.addEventListener('click', () => { recatSelectedCat = btn.dataset.recatPick; renderRecatCategories(); }));
+  grid.querySelectorAll('button[data-recat-pick]').forEach(btn => btn.addEventListener('click', () => {
+    recatSelectedCat = btn.dataset.recatPick;
+    if (recatSelectedCat === '兴趣' && !recatSubTag) recatSubTag = '书';
+    renderRecatCategories();
+  }));
+
+  const subWrap = document.getElementById('recatInterestSubWrap');
+  const showSub = recatSelectedCat === '兴趣';
+  subWrap.classList.toggle('hidden', !showSub);
+  if (showSub) {
+    renderInterestSubPicker('recatInterestSubWrap', 'recatInterestSubRow', recatSubTag, (val) => {
+      recatSubTag = val;
+      renderRecatCategories();
+    });
+  }
 }
 
 function promptGoalAmount(goalId, sign) {
@@ -764,7 +994,7 @@ function promptGoalAmount(goalId, sign) {
 }
 
 // =========================================================================
-// IMPORT, AI & GITHUB SYNC HANDLERS
+// IMPORT, AI, THEME EXPORT & GITHUB SYNC HANDLERS
 // =========================================================================
 async function finishImportedBundle(result) {
   const adaptBox = document.getElementById('adaptiveHeaderBox');
@@ -901,7 +1131,7 @@ async function runOrderScreenshotAiMatch(files) {
   if (!endpoint || !cfg.apiKey) { box.textContent = '请先在 AI 标签页填写支持看图模型的 API 地址和 Key'; return; }
   box.textContent = `正在识别 ${files.length} 张截图...`;
   try {
-    const parts = [{ type: 'text', text: `提取截图中每笔已付款订单，提炼 4~14 字商品名并归入 [${VALID_7_CATS.join(',')}]，只返回纯 JSON：{"orders":[{"date":"2026-11-07","amount":54.58,"title":"珂润保湿面霜","category":"护肤"}]}` }];
+    const parts = [{ type: 'text', text: `提取截图中每笔已付款订单，提炼 4~14 字商品名并归入 [${VALID_CATS.join(',')}]（如归入“兴趣”可附 subTag: 书/游戏/周边），只返回纯 JSON：{"orders":[{"date":"2026-11-07","amount":54.58,"title":"珂润保湿面霜","category":"护肤"}]}` }];
     for (const f of Array.from(files).slice(0, 4)) parts.push({ type: 'image_url', image_url: { url: await compressImageFile(f, 1280) } });
     const res = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${cfg.apiKey.trim()}` }, body: JSON.stringify({ model: cfg.model, temperature: 0.1, messages: [{ role: 'user', content: parts }] }) });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -944,13 +1174,13 @@ async function runAiSmartOrganizeMonth() {
   const box = document.getElementById('aiStatusBox'); box.classList.remove('hidden'); box.textContent = `正在整理 ${targets.length} 笔账单...`;
   const desensitize = appState.aiConfig?.desensitize !== false;
   const lines = targets.map((t, i) => `${i + 1}. [${t.category}] ${desensitize ? desensitizeMerchant(t.merchant) : t.merchant} | ¥${t.amount.toFixed(2)}`).join('\n');
-  const sys = `你是记账整理助手，分类仅限：${VALID_7_CATS.join('、')}。1.仅对冗长商品名精简为4~12字（绝不缩写陌生收款公司如“迈乐加餐厅食品有限公司”）；2.对字面明确的[待确认]补全分类；3.提炼2~6条非泛电商关键词规则。只返回纯 JSON：{"updates":[{"idx":1,"title":"精简标题","category":"护肤"}],"new_rules":[{"keyword":"珂润","category":"护肤"}]}`;
+  const sys = `你是记账整理助手，分类仅限：${VALID_CATS.join('、')}（奶茶/甜品/炸鸡归“零食”；书/游戏/周边归“兴趣”并附 subTag）。1.仅对冗长商品名精简为4~12字（绝不缩写陌生收款公司如“迈乐加餐厅食品有限公司”）；2.对字面明确的[待确认]补全分类；3.提炼2~6条非泛电商关键词规则。只返回纯 JSON：{"updates":[{"idx":1,"title":"精简标题","category":"护肤","subTag":""}],"new_rules":[{"keyword":"珂润","category":"护肤"}]}`;
   try {
     const reply = await callUserAiApi(sys, lines);
     const jm = reply.match(/\{[\s\S]*\}/); if (!jm) throw new Error('非标准 JSON');
     const parsed = JSON.parse(jm[0]);
-    const updates = (parsed.updates || []).filter(u => { const tx = targets[Number(u.idx) - 1]; return tx && ((u.title && u.title !== tx.merchant) || (VALID_7_CATS.includes(u.category) && tx.category === '待确认')); });
-    const newRules = (parsed.new_rules || []).filter(r => r.keyword && VALID_7_CATS.includes(r.category) && !isGenericEcommerce(r.keyword));
+    const updates = (parsed.updates || []).filter(u => { const tx = targets[Number(u.idx) - 1]; return tx && ((u.title && u.title !== tx.merchant) || (VALID_CATS.includes(u.category) && tx.category === '待确认')); });
+    const newRules = (parsed.new_rules || []).filter(r => r.keyword && VALID_CATS.includes(r.category) && !isGenericEcommerce(r.keyword));
     box.innerHTML = `<div class="font-medium ink-primary">建议更新 ${updates.length} 笔 · 新增 ${newRules.length} 条规则</div>
       <div class="max-h-32 overflow-y-auto space-y-1 text-[11px]">${updates.slice(0, 10).map(u => `<div>· ${escapeHtml(targets[u.idx - 1].merchant.slice(0, 14))} → <b>${escapeHtml(u.title || targets[u.idx - 1].merchant)}</b></div>`).join('') || '无变动'}</div>
       <button id="applyAiOrganizeBtn" type="button" class="w-full py-2 rounded-xl btn-primary text-xs font-medium">确认采纳</button>`;
@@ -958,7 +1188,11 @@ async function runAiSmartOrganizeMonth() {
       for (const u of updates) {
         const tx = targets[u.idx - 1]; if (!tx) continue;
         if (u.title && u.title !== tx.merchant) { if (!tx.rawMerchant) tx.rawMerchant = tx.merchant; tx.merchant = u.title; }
-        if (VALID_7_CATS.includes(u.category) && tx.category === '待确认') { tx.category = u.category; tx.catSource = 'AI 整理'; }
+        if (VALID_CATS.includes(u.category) && tx.category === '待确认') {
+          tx.category = u.category;
+          tx.subTag = u.category === '兴趣' ? (INTEREST_SUBTAG_MAP[u.subTag] ? u.subTag : detectInterestSubTag(tx.merchant)) : '';
+          tx.catSource = 'AI 整理';
+        }
       }
       for (const r of newRules) {
         if (!appState.rules.some(ex => ex.keyword.toLowerCase() === r.keyword.toLowerCase())) appState.rules.unshift({ id: 'aio_' + Date.now() + Math.random().toString(36).slice(2, 5), keyword: r.keyword, category: r.category, source: 'user' });
@@ -985,6 +1219,17 @@ async function runAiAdaptiveHeaderImport() {
   } catch (err) { desc.textContent = `识别失败：${err.message}`; }
 }
 
+async function getExportableThemeCss() {
+  if (appState.activeThemeCss && appState.activeThemeCss.trim()) return appState.activeThemeCss;
+  const inlineBase = document.getElementById('baseThemeStyle');
+  if (inlineBase && inlineBase.textContent.trim()) return inlineBase.textContent;
+  try {
+    const res = await fetch('./theme.css');
+    if (res.ok) return await res.text();
+  } catch (_) {}
+  return `:root {\n  --bg-outer: #ededf1;\n  --bg-paper: #ffffff;\n  --pink-accent: #d4a3b5;\n  --pink-deep: #a87487;\n  --btn-primary-bg: #18181b;\n}\n`;
+}
+
 async function syncWithGithub(dir) {
   const repo = document.getElementById('ghRepoInput').value.trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\/+$/, '');
   const file = document.getElementById('ghFileInput').value.trim() || 'ledger_backup.json';
@@ -1008,6 +1253,7 @@ async function syncWithGithub(dir) {
       const parsed = JSON.parse(decodeURIComponent(escape(atob(((await get.json()).content || '').replace(/\n/g, '')))));
       if (!Array.isArray(parsed.transactions)) throw new Error('JSON 无效');
       appState = { ...createCleanState(), ...parsed, ghSync: { repo, file, token } };
+      migrateLegacyState(appState);
       await saveState(); st.textContent = `已恢复 ${appState.transactions.length} 笔`; showToast('已从 GitHub 恢复'); renderAll();
     }
   } catch (err) { st.textContent = `同步失败：${err.message}`; }
@@ -1036,22 +1282,37 @@ function bindEvents() {
     await saveState(); renderAll();
   });
 
-  // Mood Quote & Budget Editors
-  const openMoodEdit = () => openGenericDialog({
-    title: '自定义首页寄语', subtitle: '写一句想每天看到的话',
-    inputsHtml: `<input id="dlgMoodInp" type="text" value="${escapeHtml(appState.moodQuote || '')}" class="w-full px-3 py-2 text-xs rounded-2xl ins-input" />`,
-    onConfirm: async () => { appState.moodQuote = document.getElementById('dlgMoodInp').value.trim() || '♡ 把每一笔日常，轻轻收好'; await saveState(); renderLedgerView(); }
+  // Clickable Avatar Replacement & Reset
+  document.getElementById('avatarUploadInput').addEventListener('change', async (e) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    try {
+      appState.customAvatar = await compressImageFile(f, 360);
+      await saveState();
+      applyThemeAndBackground();
+      showToast('头像已更换');
+    } catch (_) { showToast('读取头像失败'); }
+    e.target.value = '';
   });
-  document.getElementById('editMoodQuoteBtn').addEventListener('click', openMoodEdit);
-  document.getElementById('moodSliderClick').addEventListener('click', openMoodEdit);
+  document.getElementById('resetAvatarBtn').addEventListener('click', async () => {
+    appState.customAvatar = '';
+    await saveState();
+    applyThemeAndBackground();
+    showToast('已恢复默认小猫头像');
+  });
 
-  const openBudgetEdit = () => openGenericDialog({
+  // Twin Square Cards: Budget & Mood Quote Editors
+  document.getElementById('editBudgetBtn').addEventListener('click', () => openGenericDialog({
     title: '调整月度预算', subtitle: '设置每月的舒适消费上限',
     inputsHtml: `<input id="dlgBudgetInp" type="number" min="100" step="100" value="${appState.monthlyBudget}" class="w-full px-3 py-2 text-sm rounded-2xl ins-input" />`,
     onConfirm: async () => { const v = parseFloat(document.getElementById('dlgBudgetInp').value); if (!v || v <= 0) return false; appState.monthlyBudget = v; await saveState(); renderLedgerView(); }
-  });
-  document.getElementById('editBudgetBtn').addEventListener('click', openBudgetEdit);
-  document.getElementById('budgetSliderClick').addEventListener('click', openBudgetEdit);
+  }));
+
+  document.getElementById('editMoodQuoteBtn').addEventListener('click', () => openGenericDialog({
+    title: '自定义首页寄语', subtitle: '写一句想每天看到的话',
+    inputsHtml: `<input id="dlgMoodInp" type="text" value="${escapeHtml(appState.moodQuote || '')}" class="w-full px-3 py-2 text-xs rounded-2xl ins-input" />`,
+    onConfirm: async () => { appState.moodQuote = document.getElementById('dlgMoodInp').value.trim() || '把每一笔日常收好'; await saveState(); renderLedgerView(); }
+  }));
 
   // Search, Sort & Calendar/List
   document.getElementById('ledgerSearchInput').addEventListener('input', (e) => { searchKeyword = e.target.value; renderLedgerView(); if (window.lucide) lucide.createIcons(); });
@@ -1068,8 +1329,13 @@ function bindEvents() {
     if (addTxType !== 'expense') return;
     const m = matchCategorySmart(e.target.value);
     const hint = document.getElementById('autoRuleHint');
-    if (m.matchedRule) { addTxSelectedCat = m.category; renderAddTxCategories(); hint.textContent = `命中规则 → ${m.category}`; hint.classList.remove('hidden'); }
-    else hint.classList.add('hidden');
+    if (m.matchedRule) {
+      addTxSelectedCat = m.category;
+      if (m.category === '兴趣') addTxSubTag = m.subTag || addTxSubTag || '书';
+      renderAddTxCategories();
+      hint.textContent = `命中规则 → ${m.category}${m.subTag ? ' · ' + m.subTag : ''}`;
+      hint.classList.remove('hidden');
+    } else hint.classList.add('hidden');
   });
   document.getElementById('deleteEditingTxBtn').addEventListener('click', async () => {
     if (!editingTxId) return;
@@ -1084,13 +1350,16 @@ function bindEvents() {
     const date = document.getElementById('txDateInput').value || `${appState.currentMonth}-01`;
     const time = document.getElementById('txTimeInput').value || '12:00';
     const platform = document.getElementById('txPlatformInput').value;
+    const finalSubTag = (addTxType === 'expense' && addTxSelectedCat === '兴趣') ? (addTxSubTag || '书') : '';
     if (editingTxId) {
       const tx = appState.transactions.find(t => t.id === editingTxId);
       if (tx) {
         const newName = merchant || (addTxType === 'income' ? '日常收入' : addTxSelectedCat);
         if (!tx.rawMerchant && tx.merchant !== newName) tx.rawMerchant = tx.merchant;
         tx.type = addTxType; tx.amount = +amt.toFixed(2); tx.merchant = newName;
-        tx.category = addTxType === 'income' ? '收入' : addTxSelectedCat; tx.date = date; tx.time = time; tx.platform = platform; tx.catSource = '手动修改';
+        tx.category = addTxType === 'income' ? '收入' : addTxSelectedCat;
+        tx.subTag = finalSubTag;
+        tx.date = date; tx.time = time; tx.platform = platform; tx.catSource = '手动修改';
         const saveAlias = document.getElementById('saveAliasCheckbox').checked;
         const aliasKw = document.getElementById('aliasKeywordInput').value.trim();
         if (saveAlias && aliasKw && !isGenericEcommerce(aliasKw)) {
@@ -1102,7 +1371,13 @@ function bindEvents() {
       }
       editingTxId = null; appState.currentMonth = date.slice(0, 7); await saveState(); document.getElementById('addTxModal').classList.add('hidden'); showToast('已更新'); renderAll(); return;
     }
-    appState.transactions.unshift({ id: 'tx_' + Date.now(), date, time, type: addTxType, amount: +amt.toFixed(2), originalAmount: +amt.toFixed(2), refundOffset: 0, merchant: merchant || (addTxType === 'income' ? '日常收入' : addTxSelectedCat), category: addTxType === 'income' ? '收入' : addTxSelectedCat, catSource: '手动记账', platform, status: 'active' });
+    appState.transactions.unshift({
+      id: 'tx_' + Date.now(), date, time, type: addTxType, amount: +amt.toFixed(2), originalAmount: +amt.toFixed(2), refundOffset: 0,
+      merchant: merchant || (addTxType === 'income' ? '日常收入' : addTxSelectedCat),
+      category: addTxType === 'income' ? '收入' : addTxSelectedCat,
+      subTag: finalSubTag,
+      catSource: '手动记账', platform, status: 'active'
+    });
     appState.currentMonth = date.slice(0, 7); await saveState(); document.getElementById('addTxModal').classList.add('hidden'); showToast('已保存'); renderAll();
   });
 
@@ -1115,15 +1390,23 @@ function bindEvents() {
   });
   document.getElementById('confirmRecatBtn').addEventListener('click', async () => {
     const tx = appState.transactions.find(t => t.id === recatTxId); if (!tx) return;
-    tx.category = recatSelectedCat; tx.catSource = '手动修改';
+    tx.category = recatSelectedCat;
+    tx.subTag = recatSelectedCat === '兴趣' ? (recatSubTag || '书') : '';
+    tx.catSource = '手动修改';
     const kw = document.getElementById('ruleKeywordInput').value.trim();
     if (document.getElementById('rememberRuleCheckbox').checked && kw && !isGenericEcommerce(kw)) {
       const ex = appState.rules.find(r => r.keyword.toLowerCase() === kw.toLowerCase());
       if (ex) { ex.category = recatSelectedCat; ex.source = 'user'; }
       else appState.rules.unshift({ id: 'ru_' + Date.now(), keyword: kw, category: recatSelectedCat, source: 'user' });
-      appState.transactions.forEach(item => { if (item.id !== tx.id && item.status === 'active' && item.type === 'expense' && item.merchant.toLowerCase().includes(kw.toLowerCase())) { item.category = recatSelectedCat; item.catSource = '用户规则'; } });
+      appState.transactions.forEach(item => {
+        if (item.id !== tx.id && item.status === 'active' && item.type === 'expense' && item.merchant.toLowerCase().includes(kw.toLowerCase())) {
+          item.category = recatSelectedCat;
+          if (recatSelectedCat === '兴趣') item.subTag = recatSubTag || detectInterestSubTag(item.merchant);
+          item.catSource = '用户规则';
+        }
+      });
     }
-    await saveState(); document.getElementById('recatModal').classList.add('hidden'); showToast(`已归入「${recatSelectedCat}」`); renderAll();
+    await saveState(); document.getElementById('recatModal').classList.add('hidden'); showToast(`已归入「${recatSelectedCat}${tx.subTag ? '·' + tx.subTag : ''}」`); renderAll();
   });
 
   // Import / Rules / Triage / AI
@@ -1139,8 +1422,8 @@ function bindEvents() {
   });
   document.getElementById('toggleTriageAccordionBtn').addEventListener('click', () => { document.getElementById('triageAccordionBody').classList.toggle('hidden'); document.getElementById('triageChevron').classList.toggle('rotate-180'); });
   document.getElementById('bulkSmallDailyBtn').addEventListener('click', async () => {
-    let c = 0; appState.transactions.forEach(t => { if (t.date?.startsWith(appState.currentMonth) && t.status === 'active' && t.type === 'expense' && t.category === '待确认' && t.amount <= 50) { t.category = '日用百货'; t.catSource = '小额兜底'; c++; } });
-    if (c > 0) { await saveState(); showToast(`已归类 ${c} 笔`); renderAll(); }
+    let c = 0; appState.transactions.forEach(t => { if (t.date?.startsWith(appState.currentMonth) && t.status === 'active' && t.type === 'expense' && t.category === '待确认' && t.amount <= 50) { t.category = '日用'; t.catSource = '小额兜底'; c++; } });
+    if (c > 0) { await saveState(); showToast(`已归类 ${c} 笔至「日用」`); renderAll(); }
   });
   document.getElementById('runOrderMatchBtn').addEventListener('click', runOrderTextMatch);
   document.getElementById('orderXlsxInput').addEventListener('change', (e) => { if (e.target.files?.[0]) handleOrderXlsxFile(e.target.files[0]); e.target.value = ''; });
@@ -1160,26 +1443,82 @@ function bindEvents() {
   document.getElementById('copyDesensitizedPromptBtn').addEventListener('click', () => {
     const pending = getMonthSummary(appState.currentMonth).expenses.filter(t => t.category === '待确认');
     if (!pending.length) { showToast('无待确认项'); return; }
-    copyToClipboard(`归类到 [${VALID_7_CATS.join(',')}]，只返回 JSON {"1":"分类"}：\n\n` + pending.map((t, i) => `${i + 1}. ${desensitizeMerchant(t.merchant)} | ¥${t.amount.toFixed(2)}`).join('\n'));
+    copyToClipboard(`归类到 [${VALID_CATS.join(',')}]，只返回 JSON {"1":"分类"}：\n\n` + pending.map((t, i) => `${i + 1}. ${desensitizeMerchant(t.merchant)} | ¥${t.amount.toFixed(2)}`).join('\n'));
   });
   document.getElementById('applyLlmResultBtn').addEventListener('click', async () => {
     try {
       const m = document.getElementById('llmJsonInput').value.match(/\{[\s\S]*\}/);
       const parsed = JSON.parse(m ? m[0] : document.getElementById('llmJsonInput').value);
       const pending = getMonthSummary(appState.currentMonth).expenses.filter(t => t.category === '待确认');
-      let c = 0; pending.forEach((t, i) => { const cat = parsed[String(i + 1)]; if (VALID_7_CATS.includes(cat)) { t.category = cat; t.catSource = 'AI回填'; c++; } });
+      let c = 0; pending.forEach((t, i) => {
+        const cat = parsed[String(i + 1)];
+        if (VALID_CATS.includes(cat)) {
+          t.category = cat;
+          t.subTag = cat === '兴趣' ? detectInterestSubTag(t.merchant) : '';
+          t.catSource = 'AI回填';
+          c++;
+        }
+      });
       await saveState(); document.getElementById('llmJsonInput').value = ''; showToast(`回填 ${c} 笔`); renderAll();
     } catch (_) { showToast('JSON 格式错误'); }
   });
 
-  // Reports
+  // Reports (Period + Expense/Income Switch)
   document.getElementById('trendCategorySelect').addEventListener('change', renderReportsView);
   document.getElementById('reportModeMonthBtn').addEventListener('click', () => { reportMode = 'month'; renderReportsView(); if (window.lucide) lucide.createIcons(); });
   document.getElementById('reportModeYearBtn').addEventListener('click', () => { reportMode = 'year'; reportYear = Number(appState.currentMonth.slice(0, 4)) || new Date().getFullYear(); renderReportsView(); if (window.lucide) lucide.createIcons(); });
+  document.getElementById('reportFlowExpenseBtn').addEventListener('click', () => { reportFlow = 'expense'; renderReportsView(); if (window.lucide) lucide.createIcons(); });
+  document.getElementById('reportFlowIncomeBtn').addEventListener('click', () => { reportFlow = 'income'; renderReportsView(); if (window.lucide) lucide.createIcons(); });
   document.getElementById('prevYearBtn').addEventListener('click', () => { reportYear--; renderReportsView(); });
   document.getElementById('nextYearBtn').addEventListener('click', () => { reportYear++; renderReportsView(); });
 
-  // Receipt Printer (with Customizable LCD & Footer!)
+  // Settings: Theme Studio (Import / Save / Export theme.css)
+  document.getElementById('importThemeCssInput').addEventListener('change', async (e) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    try {
+      const cssText = await f.text();
+      if (!cssText.trim()) { showToast('CSS 文件为空'); return; }
+      const baseName = f.name.replace(/\.(css|txt)$/i, '').slice(0, 20) || '自定义主题';
+      const id = 'th_' + Date.now();
+      if (!Array.isArray(appState.savedThemes)) appState.savedThemes = [];
+      appState.savedThemes.unshift({ id, name: baseName, css: cssText, updatedAt: new Date().toISOString() });
+      appState.activeThemeId = id;
+      appState.activeThemeCss = cssText;
+      await saveState();
+      applyThemeAndBackground();
+      renderVaultView();
+      showToast(`已导入并应用「${baseName}」`);
+    } catch (_) { showToast('读取 CSS 失败'); }
+    e.target.value = '';
+  });
+
+  document.getElementById('saveThemeVersionBtn').addEventListener('click', async () => {
+    const nameInp = document.getElementById('saveThemeNameInput');
+    const name = nameInp.value.trim() || `美化版本 ${(appState.savedThemes || []).length + 1}`;
+    const cssText = await getExportableThemeCss();
+    const id = 'th_' + Date.now();
+    if (!Array.isArray(appState.savedThemes)) appState.savedThemes = [];
+    appState.savedThemes.unshift({ id, name: name.slice(0, 24), css: cssText, updatedAt: new Date().toISOString() });
+    appState.activeThemeId = id;
+    appState.activeThemeCss = cssText;
+    nameInp.value = '';
+    await saveState();
+    applyThemeAndBackground();
+    renderVaultView();
+    showToast(`已保存美化版本「${name}」`);
+  });
+
+  document.getElementById('exportCurrentCssBtn').addEventListener('click', async () => {
+    const cssText = await getExportableThemeCss();
+    const url = URL.createObjectURL(new Blob([cssText], { type: 'text/css;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = 'theme.css'; a.click();
+    URL.revokeObjectURL(url);
+    showToast('已导出 theme.css');
+  });
+
+  // Receipt Printer
   document.getElementById('printReceiptBtn').addEventListener('click', () => {
     const paper = document.getElementById('receiptPaper');
     paper.classList.remove('printing'); void paper.offsetWidth; paper.classList.add('printing');
@@ -1209,11 +1548,17 @@ function bindEvents() {
   }));
   document.getElementById('exportJsonBtn').addEventListener('click', () => {
     const url = URL.createObjectURL(new Blob([JSON.stringify(appState, null, 2)], { type: 'application/json' }));
-    const a = document.createElement('a'); a.href = url; a.download = `Money-more_${appState.currentMonth}.json`; a.click(); URL.revokeObjectURL(url); showToast('JSON 已导出');
+    const a = document.createElement('a'); a.href = url; a.download = `yike-ledger_${appState.currentMonth}.json`; a.click(); URL.revokeObjectURL(url); showToast('JSON 已导出');
   });
   document.getElementById('importJsonInput').addEventListener('change', async (e) => {
     const f = e.target.files?.[0]; if (!f) return;
-    try { const d = JSON.parse(await f.text()); if (!Array.isArray(d.transactions)) throw 0; appState = { ...createCleanState(), ...d }; await saveState(); showToast('备份已恢复'); renderAll(); } catch (_) { showToast('备份格式无效'); }
+    try {
+      const d = JSON.parse(await f.text());
+      if (!Array.isArray(d.transactions)) throw 0;
+      appState = { ...createCleanState(), ...d };
+      migrateLegacyState(appState);
+      await saveState(); showToast('备份已恢复'); renderAll();
+    } catch (_) { showToast('备份格式无效'); }
     e.target.value = '';
   });
   document.getElementById('toggleGhSyncBtn').addEventListener('click', () => { document.getElementById('ghSyncPanel').classList.toggle('hidden'); document.getElementById('ghSyncChevron').classList.toggle('rotate-180'); });
@@ -1235,7 +1580,7 @@ function bindEvents() {
   });
 
   document.getElementById('openBgModalBtn').addEventListener('click', () => {
-    const op = Number(appState.bgOverlayOpacity ?? 25), cop = Number(appState.cardOpacity ?? 82);
+    const op = Number(appState.bgOverlayOpacity ?? 25), cop = Number(appState.cardOpacity ?? 84);
     document.getElementById('bgOpacitySlider').value = op; document.getElementById('bgOpacityLabel').textContent = `${op}%`;
     document.getElementById('cardOpacitySlider').value = cop; document.getElementById('cardOpacityLabel').textContent = `${cop}%`;
     document.getElementById('bgModal').classList.remove('hidden');

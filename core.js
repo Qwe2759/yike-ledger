@@ -1,22 +1,43 @@
 /* ============================================================================
-   yike-ledger / Money-more · core.js
-   纯底层数据与引擎层：IndexedDB 持久化、微信/支付宝/银行 PDF/ZIP 解析、
-   原始指纹防复活去重、淘宝明细对碰、商户别名、AI 接口与 GitHub 同步。
+   yike-ledger · core.js (v5.0)
+   纯底层数据与引擎层：IndexedDB 持久化、9 大分类 + 兴趣 3 小类（书/游戏/周边）、
+   旧数据无感自动迁移、微信/支付宝/银行 PDF/ZIP 解析、原始指纹防复活去重、
+   淘宝明细对碰、商户别名、AI 接口与 GitHub 同步。
    以后美化界面、换皮肤、改图表时完全不需要碰这个文件！
    ============================================================================ */
 
 const CATEGORIES = [
-  { id: '餐饮美食', label: '餐饮美食', icon: 'utensils', color: '#27272a', bg: '#f4f4f5' },
-  { id: '护肤', label: '护肤', icon: 'flower-2', color: '#d4a3b5', bg: '#f7f1f4' },
+  { id: '吃饭', label: '吃饭', icon: 'utensils', color: '#27272a', bg: '#f4f4f5' },
+  { id: '零食', label: '零食', icon: 'cup-soda', color: '#d4a3b5', bg: '#f7f1f4' },
+  { id: '护肤', label: '护肤', icon: 'flower-2', color: '#a87487', bg: '#f7f1f4' },
   { id: '服饰', label: '服饰', icon: 'shirt', color: '#52525b', bg: '#f4f4f5' },
-  { id: '日用百货', label: '日用百货', icon: 'shopping-bag', color: '#8a8a93', bg: '#f4f4f5' },
-  { id: '交通', label: '交通', icon: 'train-front', color: '#b4b4bc', bg: '#f4f4f5' },
-  { id: '通信', label: '通信', icon: 'smartphone', color: '#cfc4ca', bg: '#f5f2f4' },
-  { id: '文化娱乐', label: '文化娱乐', icon: 'film', color: '#d4d4d8', bg: '#f4f4f5' },
+  { id: '日用', label: '日用', icon: 'shopping-bag', color: '#71717a', bg: '#f4f4f5' },
+  { id: '交通', label: '交通', icon: 'train-front', color: '#a1a1aa', bg: '#f4f4f5' },
+  { id: '通信', label: '通信', icon: 'smartphone', color: '#b4b4bc', bg: '#f5f2f4' },
+  { id: '兴趣', label: '兴趣', icon: 'sparkles', color: '#3f3f46', bg: '#f4f4f5' },
+  { id: '娱乐', label: '娱乐', icon: 'film', color: '#c4c4cc', bg: '#f4f4f5' },
   { id: '待确认', label: '待确认', icon: 'circle-help', color: '#e4e4e7', bg: '#f4f4f5' }
 ];
 const CAT_MAP = Object.fromEntries(CATEGORIES.map(c => [c.id, c]));
-const VALID_7_CATS = CATEGORIES.filter(c => c.id !== '待确认').map(c => c.id);
+const VALID_CATS = CATEGORIES.filter(c => c.id !== '待确认').map(c => c.id);
+const VALID_7_CATS = VALID_CATS;
+
+// 兴趣分类锁死 3 个专属小类（账单行自带专属小圆点提示）
+const INTEREST_SUBTAGS = [
+  { id: '书', label: '书', color: '#27272a' },
+  { id: '游戏', label: '游戏', color: '#d4a3b5' },
+  { id: '周边', label: '周边', color: '#9ca3af' }
+];
+const INTEREST_SUBTAG_MAP = Object.fromEntries(INTEREST_SUBTAGS.map(s => [s.id, s]));
+
+function detectInterestSubTag(text) {
+  const s = String(text || '');
+  if (!s) return '';
+  if (/书店|图书|微信读书|当当|kindle|杂志|漫画|小说|绘本|画集|设定集|实体书|买书|书籍|阅读/i.test(s)) return '书';
+  if (/游戏|steam|switch|ps5|playstation|xbox|任天堂|米哈游|原神|星穹铁道|王者荣耀|和平精英|网易游戏|腾讯游戏|叠纸|恋与|光与夜|点卡|月卡|epic|战网/i.test(s)) return '游戏';
+  if (/周边|谷子|吧唧|立牌|手办|盲盒|泡泡玛特|徽章|挂件|色纸|透卡|娃衣|棉花娃|扭蛋|景品|粘土人|一番赏|同人|痛包|小卡|拍立得/i.test(s)) return '周边';
+  return '';
+}
 
 const GENERIC_ECOMMERCE_KEYWORDS = [
   '京东商户', '京东平台', '京东商城', '网银在线', '拼多多', '淘宝', '天猫',
@@ -35,19 +56,36 @@ const BANK_PASSTHROUGH_KEYWORDS = [
 ];
 
 const ALIPAY_CATEGORY_MAP = {
-  '餐饮美食': '餐饮美食', '交通出行': '交通', '服饰装扮': '服饰', '运动户外': '服饰',
-  '美容美发': '护肤', '护肤彩妆': '护肤', '日用百货': '日用百货', '家居家装': '日用百货',
-  '数码电器': '日用百货', '母婴亲子': '日用百货', '宠物': '日用百货', '生活服务': '日用百货',
-  '充值缴费': '通信', '通讯物流': '通信', '文化休闲': '文化娱乐', '酒店旅游': '文化娱乐', '教育培训': '文化娱乐'
+  '餐饮美食': '吃饭', '交通出行': '交通', '服饰装扮': '服饰', '运动户外': '服饰',
+  '美容美发': '护肤', '护肤彩妆': '护肤', '日用百货': '日用', '家居家装': '日用',
+  '数码电器': '日用', '母婴亲子': '日用', '宠物': '日用', '生活服务': '日用',
+  '充值缴费': '通信', '通讯物流': '通信', '文化休闲': '娱乐', '酒店旅游': '娱乐', '教育培训': '娱乐'
 };
 
+// 顺序决定词库命中优先级：零食 / 兴趣 优先于 吃饭 / 娱乐
 const BUILTIN_KEYWORD_GROUPS = {
-  '餐饮美食': [
-    '餐饮', '美食', '德克士', '肯德基', '麦当劳', '必胜客', '汉堡', '炸鸡', '鸡翅', '塔斯汀',
-    '瑞幸', '星巴克', '库迪', '喜茶', '奈雪', '霸王茶姬', '茶百道', '古茗', '一点点', '蜜雪冰城',
-    '咖啡', '奶茶', '茶饮', '面馆', '拉面', '米粉', '螺蛳粉', '酸辣粉', '麻辣烫', '火锅', '烧烤',
-    '烤肉', '食堂', '快餐', '外卖', '美团外卖', '饿了么', '拉扎斯', '金拱门', '盒马', '叮咚买菜', '山姆', '生鲜', '水果',
-    '烘焙', '面包', '蛋糕', '甜品', '便利店', '全家', '罗森', '7-11', '饭店', '餐厅', '小厨', '小吃', '饺子', '包子', '粥'
+  '零食': [
+    '零食', '奶茶', '咖啡', '茶饮', '甜品', '蛋糕', '烘焙', '面包', '冰淇淋', '雪糕',
+    '炸鸡', '汉堡', '鸡翅', '薯条', '德克士', '肯德基', '麦当劳', '金拱门', '必胜客',
+    '塔斯汀', '华莱士', '瑞幸', '星巴克', '库迪', '喜茶', '奈雪', '霸王茶姬', '茶百道',
+    '古茗', '一点点', '蜜雪冰城', '沪上阿姨', '书亦', '好利来', '鲍师傅', '良品铺子',
+    '三只松鼠', '来伊份', '百草味', '辣条', '糖果', '巧克力', '布丁', '双皮奶', '芋圆', '烧仙草'
+  ],
+  '吃饭': [
+    '餐饮', '美食', '面馆', '拉面', '米粉', '螺蛳粉', '酸辣粉', '麻辣烫', '火锅', '烧烤',
+    '烤肉', '食堂', '快餐', '外卖', '美团外卖', '饿了么', '拉扎斯', '盒马', '叮咚买菜',
+    '山姆', '生鲜', '水果', '便利店', '全家', '罗森', '7-11', '饭店', '餐厅', '小厨',
+    '小吃', '饺子', '包子', '粥', '炒菜', '盖浇饭', '轻食', '沙拉', '盒饭', '早餐', '午餐', '晚餐', '夜宵'
+  ],
+  '兴趣': [
+    '书店', '图书', '微信读书', '当当', '漫画', '画集', '设定集', '实体书',
+    'Steam', 'Switch', '任天堂', '游戏', '米哈游', '叠纸', '原神', '王者荣耀',
+    '周边', '谷子', '吧唧', '立牌', '手办', '盲盒', '泡泡玛特', '徽章', '娃衣', '棉花娃', '一番赏', '扭蛋'
+  ],
+  '娱乐': [
+    '娱乐', '猫眼电影', '淘票票', '电影', '影院', '演出', '演唱会', '话剧', '脱口秀',
+    '门票', '展览', '博物馆', '网易云音乐', 'QQ音乐', '哔哩哔哩', '爱奇艺', '腾讯视频',
+    '优酷', '芒果TV', '健身', '瑜伽', '剧本杀', 'KTV', '旅游', '酒店', '民宿', '景点', '乐园'
   ],
   '服饰': [
     '服饰', '服装', '女装', '男装', '优衣库', 'ZARA', 'UR', '太平鸟', '森马', '波司登',
@@ -59,7 +97,7 @@ const BUILTIN_KEYWORD_GROUPS = {
     '资生堂', '欧莱雅', '薇诺娜', '自然堂', '珂润', '彩棠', '毛戈平', '橘朵', '花西子',
     '面膜', '精华', '面霜', '乳液', '爽肤水', '防晒', '卸妆', '洁面', '洗面奶', '口红', '唇釉', '粉底', '气垫', '眼影', '眉笔', '散粉', '香水', '护手霜', '身体乳'
   ],
-  '日用百货': [
+  '日用': [
     '日用', '百货', '名创优品', '无印良品', '网易严选', '京东超市', '天猫超市',
     '纸巾', '抽纸', '湿巾', '卫生纸', '洗衣液', '洗发水', '沐浴露', '护发素', '牙膏', '牙刷',
     '耳塞', '眼罩', '收纳', '家居', '家装', '水杯', '雨伞', '毛巾', '床单', '被套', '四件套', '拖鞋', '垃圾袋', '保鲜膜', '清洁剂', '文具', '电池', '数据线', '充电宝'
@@ -68,12 +106,7 @@ const BUILTIN_KEYWORD_GROUPS = {
     '交通', '出行', '地铁', '公交', '乘车码', '滴滴', '高德打车', '打车', '网约车', '出租车',
     '曹操出行', 'T3出行', '花小猪', '哈啰', '青桔', '单车', '铁路12306', '高铁', '火车票', '机票', '航空', '停车', '高速', 'ETC', '加油'
   ],
-  '通信': ['通信', '通讯', '话费', '流量', '宽带', '中国移动', '中国联通', '中国电信', '广电', 'iCloud', '云空间'],
-  '文化娱乐': [
-    '文化', '娱乐', '猫眼电影', '淘票票', '电影', '影院', '演出', '演唱会', '话剧', '脱口秀',
-    '门票', '展览', '博物馆', '书店', '图书', '微信读书', '网易云音乐', 'QQ音乐', '哔哩哔哩',
-    '爱奇艺', '腾讯视频', '优酷', '芒果TV', 'Steam', '游戏', '健身', '瑜伽', '剧本杀', 'KTV', '旅游', '酒店'
-  ]
+  '通信': ['通信', '通讯', '话费', '流量', '宽带', '中国移动', '中国联通', '中国电信', '广电', 'iCloud', '云空间']
 };
 
 const DEFAULT_PRESET_RULES = Object.entries(BUILTIN_KEYWORD_GROUPS).flatMap(([category, words]) =>
@@ -101,21 +134,85 @@ function createCleanState() {
     themeMode: 'light',
     bgImage: '',
     bgOverlayOpacity: 25,
-    cardOpacity: 82,
-    moodQuote: '♡ 把每一笔日常，轻轻收好',
+    cardOpacity: 84,
+    customAvatar: '',
+    activeThemeId: 'default',
+    activeThemeCss: '',
+    savedThemes: [],
+    moodQuote: '把每一笔日常收好',
     printerLcd: '点击 OPEN 打印本月小票 ✦',
     receiptFooter: '每一笔日常，都有地方安放 ♥',
     aiConfig: { baseUrl: '', apiKey: '', model: 'gemini-2.5-flash', desensitize: true }
   };
 }
 
-// Keep DB_NAME identical to v2/v3 so existing local bills migrate seamlessly!
+// Keep DB_NAME identical to v2/v3/v4 so existing local bills migrate seamlessly!
 const DB_NAME = 'LittleMomentsLedgerDB_v2';
 const STORE_NAME = 'app_state';
 const LS_KEY = 'little_moments_ledger_v2';
 let storageEngine = '内存模式';
 let storagePersisted = false;
 let appState = createCleanState();
+
+function isSnackText(text) {
+  const lower = String(text || '').toLowerCase();
+  return BUILTIN_KEYWORD_GROUPS['零食'].some(kw => lower.includes(kw.toLowerCase()));
+}
+
+function mapLegacyCategory(oldCat, contextText = '') {
+  if (oldCat === '日用百货') return { category: '日用', subTag: '' };
+  if (oldCat === '餐饮美食') {
+    return { category: isSnackText(contextText) ? '零食' : '吃饭', subTag: '' };
+  }
+  if (oldCat === '文化娱乐') {
+    const sub = detectInterestSubTag(contextText);
+    return sub ? { category: '兴趣', subTag: sub } : { category: '娱乐', subTag: '' };
+  }
+  if (oldCat === '兴趣') {
+    return { category: '兴趣', subTag: detectInterestSubTag(contextText) };
+  }
+  return { category: oldCat, subTag: '' };
+}
+
+function migrateLegacyState(state) {
+  let changed = false;
+  if (Array.isArray(state.transactions)) {
+    state.transactions.forEach(t => {
+      if (t.type !== 'expense' || t.status === 'filtered') return;
+      if (['日用百货', '餐饮美食', '文化娱乐'].includes(t.category)) {
+        const mapped = mapLegacyCategory(t.category, `${t.rawMerchant || ''} ${t.merchant || ''}`);
+        t.category = mapped.category;
+        if (mapped.subTag && !t.subTag) t.subTag = mapped.subTag;
+        changed = true;
+      } else if (t.category === '兴趣' && !t.subTag) {
+        const sub = detectInterestSubTag(`${t.rawMerchant || ''} ${t.merchant || ''}`);
+        if (sub) { t.subTag = sub; changed = true; }
+      }
+    });
+  }
+  if (Array.isArray(state.rules)) {
+    const userRules = state.rules.filter(r => r.source === 'user').map(r => {
+      if (['日用百货', '餐饮美食', '文化娱乐'].includes(r.category)) {
+        changed = true;
+        return { ...r, category: mapLegacyCategory(r.category, r.keyword).category };
+      }
+      return r;
+    });
+    const hasLegacyPreset = state.rules.some(r => r.source !== 'user' && ['日用百货', '餐饮美食', '文化娱乐'].includes(r.category));
+    const hasNewPreset = state.rules.some(r => r.source !== 'user' && r.category === '零食');
+    if (hasLegacyPreset || !hasNewPreset) {
+      const userKws = new Set(userRules.map(r => (r.keyword || '').toLowerCase()));
+      const freshPresets = JSON.parse(JSON.stringify(DEFAULT_PRESET_RULES)).filter(r => !userKws.has(r.keyword.toLowerCase()));
+      state.rules = [...userRules, ...freshPresets];
+      changed = true;
+    }
+  }
+  if (!Array.isArray(state.savedThemes)) { state.savedThemes = []; changed = true; }
+  if (typeof state.customAvatar !== 'string') { state.customAvatar = ''; changed = true; }
+  if (typeof state.activeThemeCss !== 'string') { state.activeThemeCss = ''; changed = true; }
+  if (typeof state.activeThemeId !== 'string') { state.activeThemeId = 'default'; changed = true; }
+  return changed;
+}
 
 function openLedgerDB() {
   return new Promise((resolve, reject) => {
@@ -149,6 +246,7 @@ async function loadState() {
         aiConfig: { ...base.aiConfig, ...(saved.aiConfig || {}) },
         ghSync: { ...base.ghSync, ...(saved.ghSync || {}) }
       };
+      if (migrateLegacyState(appState)) await saveState();
       return;
     }
   } catch (_) {
@@ -161,6 +259,7 @@ async function loadState() {
           aiConfig: { ...base.aiConfig, ...(parsed.aiConfig || {}) },
           ghSync: { ...base.ghSync, ...(parsed.ghSync || {}) }
         };
+        if (migrateLegacyState(appState)) await saveState();
       }
       storageEngine = 'LocalStorage';
     } catch (__) {
@@ -266,14 +365,29 @@ function desensitizeMerchant(merchant) {
 function matchCategorySmart(fullText, rawAlipayCategory = '') {
   const text = String(fullText || '').toLowerCase();
   for (const r of appState.rules.filter(r => r.source === 'user')) {
-    if (r.keyword && text.includes(r.keyword.toLowerCase())) return { category: r.category, source: '用户规则', matchedRule: r };
+    if (r.keyword && text.includes(r.keyword.toLowerCase())) {
+      const subTag = r.category === '兴趣' ? detectInterestSubTag(fullText) : '';
+      return { category: r.category, subTag, source: '用户规则', matchedRule: r };
+    }
   }
   for (const r of appState.rules.filter(r => r.source !== 'user')) {
-    if (r.keyword && text.includes(r.keyword.toLowerCase())) return { category: r.category, source: '词库匹配', matchedRule: r };
+    if (r.keyword && text.includes(r.keyword.toLowerCase())) {
+      const subTag = r.category === '兴趣' ? detectInterestSubTag(fullText) : '';
+      return { category: r.category, subTag, source: '词库匹配', matchedRule: r };
+    }
   }
   const rawCat = String(rawAlipayCategory || '').trim();
-  if (rawCat && ALIPAY_CATEGORY_MAP[rawCat]) return { category: ALIPAY_CATEGORY_MAP[rawCat], source: `支付宝:${rawCat}`, matchedRule: null };
-  return { category: '待确认', source: '', matchedRule: null };
+  if (rawCat && ALIPAY_CATEGORY_MAP[rawCat]) {
+    let mapped = ALIPAY_CATEGORY_MAP[rawCat];
+    let subTag = '';
+    if (mapped === '吃饭' && isSnackText(fullText)) mapped = '零食';
+    if (mapped === '娱乐') {
+      const det = detectInterestSubTag(fullText);
+      if (det) { mapped = '兴趣'; subTag = det; }
+    }
+    return { category: mapped, subTag, source: `支付宝:${rawCat}`, matchedRule: null };
+  }
+  return { category: '待确认', subTag: '', source: '', matchedRule: null };
 }
 
 function detectInvalidFlow(merchantText, rawTypeText, platform = '') {
@@ -374,7 +488,7 @@ function parseRowsWithSchema(rows, schema, platformName = '自定义表格') {
       imported.push({ id: 'ai_i_' + Date.now() + '_' + i, date: dt.datePart, time: dt.timePart, type: 'income', amount, originalAmount: amount, refundOffset: 0, merchant: displayMerchant, rawHash, category: '收入', platform: platformName, status: 'active' });
     } else {
       const matched = matchCategorySmart(rawCombined);
-      imported.push({ id: 'ai_e_' + Date.now() + '_' + i, date: dt.datePart, time: dt.timePart, type: 'expense', amount, originalAmount: amount, refundOffset: 0, merchant: displayMerchant, rawMerchant: rawCombined !== displayMerchant ? rawCombined : undefined, rawHash, category: matched.category, catSource: matched.source || 'AI表头', platform: platformName, status: 'active' });
+      imported.push({ id: 'ai_e_' + Date.now() + '_' + i, date: dt.datePart, time: dt.timePart, type: 'expense', amount, originalAmount: amount, refundOffset: 0, merchant: displayMerchant, rawMerchant: rawCombined !== displayMerchant ? rawCombined : undefined, rawHash, category: matched.category, subTag: matched.subTag || '', catSource: matched.source || 'AI表头', platform: platformName, status: 'active' });
     }
   }
   return { allImported: imported };
@@ -456,7 +570,7 @@ function parseAndCleanBillRows(rows, fallbackPlatform = '微信') {
       parsedIncomes.push({ id: 'imp_i_' + Date.now() + '_' + i, date: datePart, time: timePart, type: 'income', amount, originalAmount: amount, refundOffset: 0, merchant: displayMerchant, rawHash, category: '收入', platform, rawAlipayCat: alipayCat, status: 'active' });
     } else {
       const matched = matchCategorySmart(rawCombined, alipayCat);
-      parsedExpenses.push({ id: 'imp_e_' + Date.now() + '_' + i, date: datePart, time: timePart, type: 'expense', amount, originalAmount: amount, refundOffset: 0, merchant: displayMerchant, rawMerchant: rawCombined !== displayMerchant ? rawCombined : undefined, rawHash, category: matched.category, catSource: matched.source, platform, rawAlipayCat: alipayCat, status: 'active' });
+      parsedExpenses.push({ id: 'imp_e_' + Date.now() + '_' + i, date: datePart, time: timePart, type: 'expense', amount, originalAmount: amount, refundOffset: 0, merchant: displayMerchant, rawMerchant: rawCombined !== displayMerchant ? rawCombined : undefined, rawHash, category: matched.category, subTag: matched.subTag || '', catSource: matched.source, platform, rawAlipayCat: alipayCat, status: 'active' });
     }
   }
 
@@ -528,7 +642,7 @@ async function parseBankPdfToTransactions(uint8, password) {
       imported.push({ id: 'pdf_i_' + Date.now() + '_' + i, date: datePart, time: timePart, type: 'income', amount, originalAmount: amount, refundOffset: 0, merchant: scrubbedSummary, rawHash, category: '收入', catSource: '银行流水', platform: '银行卡', status: 'active' });
     } else {
       const m = matchCategorySmart(scrubbedSummary);
-      imported.push({ id: 'pdf_e_' + Date.now() + '_' + i, date: datePart, time: timePart, type: 'expense', amount, originalAmount: amount, refundOffset: 0, merchant: scrubbedSummary, rawHash, category: m.category, catSource: m.source || '银行流水', platform: '银行卡', status: 'active' });
+      imported.push({ id: 'pdf_e_' + Date.now() + '_' + i, date: datePart, time: timePart, type: 'expense', amount, originalAmount: amount, refundOffset: 0, merchant: scrubbedSummary, rawHash, category: m.category, subTag: m.subTag || '', catSource: m.source || '银行流水', platform: '银行卡', status: 'active' });
     }
   }
   if (imported.length === 0) return { error: '已读取 PDF 文字，但未识别到标准日期+金额流水行。' };
@@ -618,7 +732,12 @@ function rescanPendingTransactions() {
       const inv = detectInvalidFlow(t.rawMerchant || t.merchant, t.rawAlipayCat || '', t.platform);
       if (inv) { t.status = 'filtered'; t.category = '无效流水'; t.filterReason = inv; count++; return; }
       const m = matchCategorySmart(t.rawMerchant || t.merchant, t.rawAlipayCat);
-      if (m.category !== '待确认') { t.category = m.category; t.catSource = m.source; count++; }
+      if (m.category !== '待确认') {
+        t.category = m.category;
+        if (m.subTag) t.subTag = m.subTag;
+        t.catSource = m.source;
+        count++;
+      }
     }
   });
   return count;
@@ -669,7 +788,14 @@ function getYearSummary(year) {
     const k = byCategory[t.category] !== undefined ? t.category : '待确认';
     byCategory[k] += Number(t.amount || 0);
   });
-  return { expenses, incomes, netExpense, income, byCategory, activeMonths: new Set(expenses.map(t => t.date.slice(0, 7))).size, txCount: expenses.length };
+  return {
+    expenses, incomes, netExpense, income,
+    balance: +(income - netExpense).toFixed(2),
+    byCategory,
+    activeMonths: new Set(expenses.map(t => t.date.slice(0, 7))).size,
+    incomeMonths: new Set(incomes.map(t => t.date.slice(0, 7))).size,
+    txCount: expenses.length
+  };
 }
 
 // E-Commerce Order Matching (All active bills, 0 ~ +1 day tolerance)
@@ -702,11 +828,19 @@ function applyOrderItemsToLedger(orderItems) {
       target.__matchedNow = true;
       if (!target.rawMerchant) target.rawMerchant = target.merchant;
       target.merchant = title;
-      if (item.category && VALID_7_CATS.includes(item.category)) {
-        target.category = item.category; target.catSource = '订单对碰'; reclassifiedCount++;
+      if (item.category && VALID_CATS.includes(item.category)) {
+        target.category = item.category;
+        target.subTag = item.category === '兴趣' ? (INTEREST_SUBTAG_MAP[item.subTag] ? item.subTag : detectInterestSubTag(title)) : '';
+        target.catSource = '订单对碰';
+        reclassifiedCount++;
       } else {
         const re = matchCategorySmart(`${item.shop || ''} ${title}`, target.rawAlipayCat);
-        if (re.category !== '待确认') { target.category = re.category; target.catSource = '订单对碰'; reclassifiedCount++; }
+        if (re.category !== '待确认') {
+          target.category = re.category;
+          target.subTag = re.subTag || '';
+          target.catSource = '订单对碰';
+          reclassifiedCount++;
+        }
       }
       matchedCount++;
     }
