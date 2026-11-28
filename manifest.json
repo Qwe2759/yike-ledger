@@ -1,9 +1,0 @@
-{
-  "name": "Money-more 轻简手账记账",
-  "short_name": "Money-more",
-  "start_url": "./index.html",
-  "display": "standalone",
-  "background_color": "#fcfcfd",
-  "theme_color": "#fcfcfd",
-  "description": "纯本地运行的韩系 ins 风轻简手账记账工具"
-}
