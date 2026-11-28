@@ -2761,11 +2761,21 @@
       return url;
     }
 
+    function getLiveAiConfig() {
+      const urlEl = document.getElementById('aiBaseUrlInput');
+      const keyEl = document.getElementById('aiApiKeyInput');
+      const modEl = document.getElementById('aiModelInput');
+      const baseUrl = (urlEl && urlEl.value.trim()) || (appState.aiConfig && appState.aiConfig.baseUrl) || '';
+      const apiKey = (keyEl && keyEl.value.trim()) || (appState.aiConfig && appState.aiConfig.apiKey) || '';
+      const rawModel = (modEl && modEl.value.trim()) || (appState.aiConfig && appState.aiConfig.model) || 'deepseek-chat';
+      return { baseUrl, apiKey, model: rawModel.replace(/^models\//i, '') };
+    }
+
     async function callUserAiApi(systemPrompt, userPrompt) {
-      const cfg = appState.aiConfig || {};
+      const cfg = getLiveAiConfig();
       const endpoint = buildChatCompletionsUrl(cfg.baseUrl);
       if (!endpoint || !cfg.apiKey) {
-        throw new Error('请先在上方填写 API 地址和 API Key 并保存');
+        throw new Error('请先在上方填写 API 地址和 API Key');
       }
       if (!endpoint.startsWith('https://')) {
         throw new Error('为了安全，API 地址必须以 https:// 开头');
@@ -2777,7 +2787,7 @@
           'Authorization': `Bearer ${cfg.apiKey.trim()}`
         },
         body: JSON.stringify({
-          model: (cfg.model || 'deepseek-chat').trim(),
+          model: cfg.model,
           temperature: 0.1,
           messages: [
             { role: 'system', content: systemPrompt },
@@ -2968,6 +2978,7 @@
         const ids = (Array.isArray(data.data) ? data.data : (Array.isArray(data) ? data : []))
           .map(m => typeof m === 'string' ? m : m.id)
           .filter(Boolean)
+          .map(id => id.replace(/^models\//i, ''))
           .sort();
         if (ids.length === 0) throw new Error('接口未返回模型列表');
         const sel = document.getElementById('aiModelSelect');
@@ -3348,7 +3359,7 @@
       if (!files || files.length === 0) return;
       const box = document.getElementById('orderMatchStatusBox');
       box.classList.remove('hidden');
-      const cfg = appState.aiConfig || {};
+      const cfg = getLiveAiConfig();
       const endpoint = buildChatCompletionsUrl(cfg.baseUrl);
       if (!endpoint || !cfg.apiKey) {
         box.innerHTML = `<span class="text-[#a87487]">请先在下方「AI 智能工作台」填写支持看图的多模态模型（如 gpt-4o-mini / gemini-2.5-flash / qwen-vl）的 API 地址和 Key。</span>`;
@@ -4013,8 +4024,14 @@
         renderImportView();
       });
       document.getElementById('fetchAiModelsBtn').addEventListener('click', fetchAiModelList);
-      document.getElementById('aiModelSelect').addEventListener('change', (e) => {
-        if (e.target.value) document.getElementById('aiModelInput').value = e.target.value;
+      document.getElementById('aiModelSelect').addEventListener('change', async (e) => {
+        if (e.target.value) {
+          const cleanId = e.target.value.replace(/^models\//i, '');
+          document.getElementById('aiModelInput').value = cleanId;
+          appState.aiConfig.model = cleanId;
+          await saveState();
+          showToast(`已切换并保存模型：${cleanId}`);
+        }
       });
       document.getElementById('aiSmartOrganizeBtn').addEventListener('click', runAiSmartOrganizeMonth);
       document.getElementById('runAiHeaderMapBtn').addEventListener('click', runAiAdaptiveHeaderImport);
