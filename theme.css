@@ -1,0 +1,405 @@
+/* ============================================================================
+   yike-ledger / Money-more · theme.css
+   韩系黑白灰细线条 ins 风（微粉点缀 · 星星/圆点/格子/波浪花边）
+   以后想换肤、调圆角、改夜间模式、换底纹，只需修改这一个文件！
+   ============================================================================ */
+
+:root {
+  --bg-outer: #ededf1;
+  --bg-paper: #ffffff;
+  --grid-rgba: rgba(24, 24, 27, 0.055);
+  --dot-rgba: rgba(24, 24, 27, 0.10);
+  --card-alpha: 0.82;
+  --hero-alpha: 0.88;
+  --card-bg-rgb: 255, 255, 255;
+  --surface-subtle: #f4f4f6;
+  --surface-hover: #ececf0;
+  --ink-primary: #18181b;
+  --ink-secondary: #52525b;
+  --ink-muted: #71717a;
+  --ink-faint: #a1a1aa;
+  --border-hairline: rgba(24, 24, 27, 0.09);
+  --border-dashed: rgba(24, 24, 27, 0.22);
+  /* Low-saturation dusty rose accent */
+  --pink-soft: #f6edf1;
+  --pink-mid: #e6d1da;
+  --pink-accent: #d4a3b5;
+  --pink-deep: #a87487;
+  --btn-primary-bg: #18181b;
+  --btn-primary-text: #ffffff;
+  --radius-card: 22px;
+  --radius-pill: 999px;
+}
+
+/* Optional Monochrome Starry Night Mode */
+[data-theme="dark"] {
+  --bg-outer: #0d0d10;
+  --bg-paper: #16161a;
+  --grid-rgba: rgba(255, 255, 255, 0.045);
+  --dot-rgba: rgba(255, 255, 255, 0.16);
+  --card-bg-rgb: 28, 28, 33;
+  --surface-subtle: #24242a;
+  --surface-hover: #2d2d35;
+  --ink-primary: #f4f4f5;
+  --ink-secondary: #d4d4d8;
+  --ink-muted: #a1a1aa;
+  --ink-faint: #71717a;
+  --border-hairline: rgba(255, 255, 255, 0.09);
+  --border-dashed: rgba(255, 255, 255, 0.20);
+  --pink-soft: rgba(212, 163, 181, 0.15);
+  --pink-mid: rgba(212, 163, 181, 0.30);
+  --pink-accent: #d8a7b8;
+  --pink-deep: #e2b9c7;
+  --btn-primary-bg: #f4f4f5;
+  --btn-primary-text: #18181b;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  margin: 0;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  background-color: var(--bg-outer);
+  color: var(--ink-primary);
+  min-height: 100vh;
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+.serif-num {
+  font-family: Georgia, "Times New Roman", "Songti SC", "Noto Serif SC", serif;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Default Gray-and-White Gingham Plaid */
+.ins-paper,
+.bg-fixed-layer.ins-paper {
+  background-color: var(--bg-paper);
+  background-image:
+    linear-gradient(90deg, var(--grid-rgba) 50%, transparent 50%),
+    linear-gradient(var(--grid-rgba) 50%, transparent 50%);
+  background-size: 26px 26px !important;
+  background-repeat: repeat !important;
+  background-position: 0 0 !important;
+}
+
+[data-theme="dark"] .ins-paper,
+[data-theme="dark"] .bg-fixed-layer.ins-paper {
+  background-image: radial-gradient(var(--dot-rgba) 1px, transparent 1px);
+  background-size: 18px 18px !important;
+}
+
+.app-shell {
+  max-width: 480px;
+  margin: 0 auto;
+  min-height: 100vh;
+  position: relative;
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.09);
+  overflow-x: hidden;
+}
+
+.bg-fixed-layer,
+.bg-overlay-layer {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: 480px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.bg-fixed-layer {
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+.bg-overlay-layer {
+  transition: background-color 0.2s ease;
+}
+
+.app-content-layer {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+@media (min-width: 768px) {
+  body {
+    padding: 20px 16px;
+  }
+  .app-shell {
+    min-height: calc(100vh - 40px);
+    border-radius: 30px;
+    border: 4px solid rgba(var(--card-bg-rgb), 0.9);
+    overflow: hidden;
+  }
+  .bg-fixed-layer,
+  .bg-overlay-layer {
+    top: 20px;
+    bottom: 20px;
+    max-width: 472px;
+    border-radius: 26px;
+  }
+  .fixed-bottom-nav {
+    bottom: 20px !important;
+    max-width: 472px !important;
+    border-bottom-left-radius: 26px;
+    border-bottom-right-radius: 26px;
+  }
+  .app-content-layer {
+    min-height: calc(100vh - 48px);
+  }
+}
+
+/* Core Surface Cards */
+.soft-card {
+  background: rgba(var(--card-bg-rgb), var(--card-alpha));
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-card);
+  box-shadow: 0 2px 14px rgba(0, 0, 0, 0.03);
+}
+
+/* Centered Symmetrical Split-Header Hero Card (Plan A) */
+.hero-split-card {
+  background: rgba(var(--card-bg-rgb), var(--hero-alpha));
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--border-hairline);
+  border-radius: 24px;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.05);
+  overflow: hidden;
+}
+
+.hero-top-band {
+  height: 54px;
+  background-color: var(--surface-subtle);
+  background-image: radial-gradient(var(--dot-rgba) 1.1px, transparent 1.1px);
+  background-size: 12px 12px;
+  border-bottom: 1px dashed var(--border-hairline);
+  position: relative;
+}
+
+.hero-mascot-ring {
+  width: 68px;
+  height: 68px;
+  border-radius: 999px;
+  background: rgba(var(--card-bg-rgb), 0.98);
+  border: 2px solid rgba(var(--card-bg-rgb), 1);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: -34px auto 0;
+  position: relative;
+  z-index: 2;
+}
+
+/* Ins Aesthetic Soft Slider Widget */
+.ins-slider-track {
+  height: 26px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-hairline);
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+}
+
+.ins-slider-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: var(--pink-soft);
+  border-radius: 999px;
+  transition: width 0.45s ease;
+}
+
+.ins-slider-knob {
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: rgba(var(--card-bg-rgb), 0.98);
+  border: 1px solid var(--border-hairline);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  transition: left 0.45s ease;
+}
+
+/* Browser-style 4-Tab Bar for Import/AI */
+.ins-browser-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  background: rgba(var(--card-bg-rgb), var(--card-alpha));
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--border-hairline);
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+.ins-browser-tab {
+  padding: 9px 4px;
+  font-size: 11px;
+  color: var(--ink-muted);
+  border-right: 1px solid var(--border-hairline);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  transition: all 0.2s ease;
+  background: transparent;
+}
+
+.ins-browser-tab:last-child {
+  border-right: none;
+}
+
+.ins-browser-tab.active {
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+  font-weight: 600;
+}
+
+/* Scalloped Hang-Tag Receipt Header (Image 10 inspiration!) */
+.receipt-tag-header {
+  background: var(--surface-subtle);
+  background-image: radial-gradient(var(--dot-rgba) 1px, transparent 1px);
+  background-size: 12px 12px;
+  border: 1px solid var(--border-hairline);
+  border-bottom: none;
+  border-radius: 20px 20px 0 0;
+  padding: 14px 16px 18px;
+  position: relative;
+  text-align: center;
+}
+
+.receipt-tag-hole {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--bg-outer);
+  border: 1.5px solid var(--border-hairline);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.15);
+  margin: 0 auto 8px;
+}
+
+.receipt-scallop {
+  height: 10px;
+  background:
+    radial-gradient(circle at 10px 0, var(--surface-subtle) 8px, transparent 8.5px) repeat-x;
+  background-size: 20px 10px;
+  margin-top: -1px;
+  position: relative;
+  z-index: 2;
+}
+
+.receipt-slot {
+  overflow: hidden;
+  position: relative;
+  margin-top: -6px;
+}
+
+.receipt-paper {
+  background: #ffffff;
+  color: #18181b;
+  border-left: 1px dashed #d4d4d8;
+  border-right: 1px dashed #d4d4d8;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.07);
+  transform-origin: top center;
+}
+
+.receipt-paper.printing {
+  animation: feedPaper 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes feedPaper {
+  0% { transform: translateY(-60%); opacity: 0.2; }
+  100% { transform: translateY(0); opacity: 1; }
+}
+
+.receipt-zigzag {
+  height: 10px;
+  background:
+    linear-gradient(-45deg, transparent 5px, #ffffff 0) 0 0 / 10px 10px repeat-x,
+    linear-gradient(45deg, transparent 5px, #ffffff 0) 0 0 / 10px 10px repeat-x;
+  filter: drop-shadow(0 3px 2px rgba(0, 0, 0, 0.06));
+}
+
+/* Decorative Barcode */
+.ins-barcode {
+  height: 26px;
+  width: 68%;
+  margin: 10px auto 0;
+  background: repeating-linear-gradient(
+    90deg,
+    #18181b 0px, #18181b 2px,
+    transparent 2px, transparent 4px,
+    #18181b 4px, #18181b 5px,
+    transparent 5px, transparent 8px,
+    #18181b 8px, #18181b 11px,
+    transparent 11px, transparent 13px
+  );
+  opacity: 0.78;
+}
+
+/* Utility Theme Helpers */
+.ink-primary { color: var(--ink-primary); }
+.ink-secondary { color: var(--ink-secondary); }
+.ink-muted { color: var(--ink-muted); }
+.ink-pink { color: var(--pink-deep); }
+.bg-subtle { background-color: var(--surface-subtle); }
+.bg-pink-soft { background-color: var(--pink-soft); }
+.border-hair { border-color: var(--border-hairline); }
+.btn-primary {
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+}
+.btn-primary:hover { opacity: 0.9; }
+
+.dotted-divider {
+  border-bottom: 1px dashed var(--border-hairline);
+}
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+.toast-enter { animation: toastIn 0.25s ease-out forwards; }
+@keyframes toastIn {
+  from { opacity: 0; transform: translate(-50%, 10px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+.sheet-backdrop {
+  background: rgba(18, 18, 22, 0.42);
+  backdrop-filter: blur(4px);
+}
+
+.modal-panel {
+  background: rgba(var(--card-bg-rgb), 0.98);
+  border: 1px solid var(--border-hairline);
+  color: var(--ink-primary);
+}
+
+.ins-input {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-hairline);
+  color: var(--ink-primary);
+}
+.ins-input:focus {
+  outline: none;
+  border-color: var(--pink-accent);
+}
